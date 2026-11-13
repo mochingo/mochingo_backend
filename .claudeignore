@@ -1,0 +1,23 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+
+# Secrets — keep the template, ignore real env files
+.env
+.env.*
+!.env.example
+
+# Lockfile (large, rarely useful to read)
+package-lock.json
+
+# Logs and OS/editor noise
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Git internals
+.git/

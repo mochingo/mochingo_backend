@@ -1,0 +1,93 @@
+# CLAUDE.md — mochingo_backend
+
+Express 4 + TypeScript + Mongoose 8 API for the Mochingo QR platform (dynamic QR codes, digital ID cards, pet tag profiles, staff/sales tooling, CRM leads, onboarding webhooks). The frontend is a separate Next.js app (`../mochingo_frontend`).
+
+## Commands
+
+- `npm run dev` — nodemon + tsx, watches `src/` and `.env`, runs `src/server.ts`.
+- `npm run build` — `tsc -p tsconfig.build.json` → `dist/`. Excludes `src/scripts`.
+- `npm start` — runs `dist/server.js` (build first).
+- `npm run seed:admin` — creates the super admin (`SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` / `SEED_ADMIN_NAME`, with defaults in `src/scripts/seed-admin.ts`).
+- Manual scripts in `src/scripts/` (run with `npx tsx src/scripts/<name>.ts`): `create-test-card.ts`, `fix-broken-card-urls.ts` (one-time repair), `test-end-to-end-card.ts`. There is no test runner; these scripts are the only "tests".
+- There is no lint script. Type-check with `npx tsc --noEmit`.
+
+Default port is **5010**. Health check: `GET /api/health`.
+
+## Project layout
+
+- `src/server.ts` — entry: process handlers, `connectDB()`, `app.listen(PORT, '0.0.0.0')`.
+- `src/app.ts` — express setup: CORS, cookie-parser, JSON body (10mb), request logger, route mounting, 404 and error handlers.
+- `src/config/` — `env.ts` (single source for env vars; throws if `MONGODB_URI` or `JWT_SECRET` is missing), `db.ts`.
+- `src/routes/*.routes.ts` → `src/controllers/*.controller.ts` → `src/services/*.service.ts` → `src/models/*.ts` (Mongoose).
+- `src/repositories/` — exists only for admin, dynamic-qr, dynamic-qr-category. Most services query models directly; follow whichever pattern the neighbouring module uses.
+- `src/dto/` — request/response shapes and hand-written validators (`validateLoginDto` etc.). No Joi usage found in the current code even though `joi` is a dependency.
+- `src/middleware/` — `admin-auth`, `user-auth`, `webhook-api-key`, `error`.
+- `src/utils/` — `token.util` (JWT sign/verify), `response.util` (`sendSuccess` / `sendError`), `crypto.util` (dynamic QR tokens `dq_<10 hex>`, URL normalisation), `cloudinary.util` (image upload, 800×800 limit).
+- `dist/` is generated output. Never edit it.
+
+## Conventions
+
+- **ESM with `.js` extensions in imports**, even for `.ts` sources (e.g. `import app from './app.js'`). `"type": "module"` in package.json.
+- Each module is `<name>.routes.ts`, `<name>.controller.ts`, `<name>.service.ts`, `<name>.dto.ts`, and usually a model in `src/models/`. Mirror this when adding a feature and register new routes in `src/app.ts`.
+- Mongoose collections use explicit snake_case names (`'admins'`, `'dynamic_qr_groups'`, `'business_categories'`). Timestamps map to `created_at` / `updated_at`. Keep this style for new models.
+- Responses always use the envelope `{ status: boolean, message: string, data }`. Use `sendSuccess` / `sendError` from `utils/response.util.ts`; do not call `res.json` with other shapes.
+- Controllers catch errors and forward to `next(err)` or call `sendError` directly. The global error middleware returns `err.message` with HTTP 500, so throw meaningful messages but do not put secrets or stack traces in them.
+- Validation is hand-written in `dto/` files. Throw `Error` with a user-readable message; controllers map it to a 4xx.
+- Use `normalizeUrl` / `normalizeIdValue` from `crypto.util.ts` for user-supplied URLs and identifiers.
+
+## Authentication and authorization
+
+- **Admin / staff** (`/api/auth/*`, `/api/admin/*`): JWT in httpOnly cookie `mochingo_token` (`secure` only when `NODE_ENV=production`, `sameSite: lax`, 7 days). Enforced by `adminAuth` middleware, which sets `req.admin`.
+- Admin roles: `super_admin`, `admin`, `sales_staff`. **There is no role-based guard.** `adminAuth` only checks that the token is valid. Routes such as `/api/admin/staff` and `/api/admin/sales` rely on the comment saying "must be admin/sales_staff", not on code. If you add a role check, add a middleware, do not inline it.
+- **Consumer** (`/api/consumer/*`, `/api/card/my-cards`, `/api/pet-profile/setup`, etc.): `userAuth` accepts `Authorization: Bearer <jwt>` or cookie `mochingo_consumer_token`, and requires `role === 'consumer'`. Login is Google-only (`POST /api/consumer/auth/google`, verified with `google-auth-library` against `GOOGLE_CLIENT_ID`).
+- **Webhooks** (`/api/webhook/*`): `x-api-key` header must equal `WEBHOOK_API_KEY`. If the variable is unset, all webhook calls return 503 (fail closed).
+- Public routes (no auth): `/api/qr/dynamic/:token/resolve`, `/api/card/public/:token`, `/api/pet-profile/public/:token`, `/api/auth/login`, `/api/consumer/auth/google`.
+- JWT secret: `JWT_SECRET`, expiry `JWT_EXPIRES_IN` (default `7d`).
+
+## Route map (prefix → purpose)
+
+- `/api/auth` — admin login / logout / me
+- `/api/admin/qr` — dynamic QR CRUD, batches, template apply, scan-assign, analytics
+- `/api/admin/qr/categories` — QR categories
+- `/api/admin/users` — consumer users list / details
+- `/api/admin/cards` — digital ID card admin
+- `/api/admin/staff` — sales staff CRUD and analytics
+- `/api/admin/sales` — assign QR to a customer, history
+- `/api/admin/crm` — CRM categories and leads (customer data)
+- `/api/admin/onboarding` — onboarding records, templates, status transitions
+- `/api/consumer/auth`, `/api/consumer/qr` — consumer login and claimed QRs
+- `/api/card` — card setup and public profile
+- `/api/pet-profile` — pet tag setup and public profile
+- `/api/qr` — public QR resolution
+- `/api/webhook` — external apps push onboarding data (API-key protected)
+
+## Environment variables
+
+Defined in `.env` (never commit). Template: `.env.example`.
+
+- `PORT` (default 5010), `NODE_ENV`
+- `MONGODB_URI` (required), `JWT_SECRET` (required), `JWT_EXPIRES_IN`
+- `FRONTEND_URL` — sanitised in `env.ts`; used for building public card and QR links. Default `https://www.mochingo.com`.
+- `CORS_ALLOWED_ORIGINS` — comma-separated. LAN and localhost origins are always allowed by a regex in `app.ts`.
+- `GOOGLE_CLIENT_ID`
+- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`
+- `WEBHOOK_API_KEY`
+- `SEED_ADMIN_*` (optional, for the seed script)
+
+## Things to be careful about
+
+- **Secrets**: `.env.example` currently contains real-looking Cloudinary credentials and a Google client ID. Treat them as exposed: rotate the Cloudinary secret and replace the example values with placeholders. Do not copy them into code, docs, or chat.
+- The seed script falls back to a hard-coded default password (`Admin@123`) if `SEED_ADMIN_PASSWORD` is not set. Always set it explicitly outside local development.
+- CORS origin matching is a regex on the request origin. Don't loosen it without reviewing the list of allowed origins.
+- The error middleware sends raw `err.message` to clients. Keep messages safe to show.
+- `uncaughtException` is logged and swallowed in `server.ts`, so the process keeps running after an unexpected error. Don't rely on it for crash behaviour.
+- `test-end-to-end-card.ts` and `create-test-card.ts` write to the database they connect to (`MONGODB_URI`). Point `MONGODB_URI` at a local DB before running them.
+- `fix-broken-card-urls.ts` rewrites existing `DynamicQR` records. Dry-run before running it on real data.
+- Dynamic QR `token` values are stored lower-cased. Compare with lower-cased input.
+
+## Working in this repo
+
+- Keep changes scoped to the module you're touching. Match existing naming, folder layout, and the response envelope.
+- Run `npx tsc --noEmit` after changes. Run `npm run build` before claiming a production change works.
+- Don't add new dependencies without a reason. Prefer what is already installed: `multer` for uploads, `google-auth-library` for Google sign-in. `joi` is installed but unused, so use it only if you're deliberately adopting it, and follow the hand-written `dto/` validators otherwise.
+- Don't commit `.env`, `dist/`, or `node_modules/`.
