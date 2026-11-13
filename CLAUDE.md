@@ -49,13 +49,15 @@ Default port is **5010**. Health check: `GET /api/health`.
 - `/api/auth` — admin login / logout / me
 - `/api/admin/qr` — dynamic QR CRUD, batches, template apply, scan-assign, analytics
 - `/api/admin/qr/categories` — QR categories
-- `/api/admin/users` — consumer users list / details
+- `/api/admin/users` — consumer users list / details. `GET /` accepts `filter=all|free_qr|free_qr_login|free_qr_generated|free_qr_idle|no_free_qr|has_qr` (free_qr = signed in via the free QR generator or generated at least one; free_qr_idle = signed in via it but never generated), `sort=newest|oldest|name_asc|name_desc|free_qr_desc|free_qr_asc|free_qr_recent` (default: free_qr_recent for free-QR filters, else newest), `joined=all|today|7d|30d|90d`, plus `search`, `page`, `limit`; it returns `counts` for every filter key (unaffected by search/date/active filter). Unknown values fall back safely. Each user carries `free_qr_count`, `free_qr_last_generated_at`, `signed_in_via_free_qr`. Their individual free QR links come from `GET /api/admin/free-qr/generations?user_id=`.
 - `/api/admin/cards` — digital ID card admin
 - `/api/admin/staff` — sales staff CRUD and analytics
 - `/api/admin/sales` — assign QR to a customer, history
 - `/api/admin/crm` — CRM categories and leads (customer data)
 - `/api/admin/onboarding` — onboarding records, templates, status transitions
-- `/api/consumer/auth`, `/api/consumer/qr` — consumer login and claimed QRs
+- `/api/consumer/auth`, `/api/consumer/qr` — consumer login and claimed QRs. `POST /api/consumer/auth/google` accepts an optional `source` (currently only `'free_qr'`); it sets `signup_source` on new users and adds to `login_sources` so we can count people who signed in through the free QR generator.
+- `/api/consumer/free-qr` — `POST /generations` (consumer auth): records every "Generate QR" press on the public free QR generator (`FreeQrGeneration`: user, exact URL, options, timestamp) and bumps `free_qr_generation_count` / `free_qr_last_generated_at` on the user. Free QRs are static (they encode the URL directly), so nothing here drives a redirect.
+- `/api/admin/free-qr` — `GET /stats` (totals, today, last 7 days, unique users, users signed in via free_qr, top URLs, per-day counts) and `GET /generations?page&limit&q&user_id&order=asc|desc` (newest first by default, with user name/email). There is no admin UI for these yet.
 - `/api/card` — card setup and public profile
 - `/api/pet-profile` — pet tag setup and public profile
 - `/api/qr` — public QR resolution

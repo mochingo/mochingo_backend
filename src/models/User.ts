@@ -8,6 +8,13 @@ export interface IUser extends Document {
     place?: string;
     business?: string;
     profile_picture?: string;
+    /** Where the account was first created from, e.g. 'free_qr' (public QR generator) or 'website'. */
+    signup_source?: string;
+    /** Every login "source" this user has signed in through, e.g. ['free_qr']. */
+    login_sources: string[];
+    /** Denormalised counters for the free QR generator. */
+    free_qr_generation_count: number;
+    free_qr_last_generated_at?: Date | null;
     created_at: Date;
     updated_at: Date;
 }
@@ -46,6 +53,23 @@ const UserSchema = new Schema<IUser>(
         profile_picture: {
             type: String,
             trim: true,
+        },
+        signup_source: {
+            type: String,
+            trim: true,
+        },
+        login_sources: {
+            type: [String],
+            default: [],
+            index: true,
+        },
+        free_qr_generation_count: {
+            type: Number,
+            default: 0,
+        },
+        free_qr_last_generated_at: {
+            type: Date,
+            default: null,
         },
     },
     {

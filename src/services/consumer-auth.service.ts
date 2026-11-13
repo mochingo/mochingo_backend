@@ -62,8 +62,15 @@ export class ConsumerAuthService {
                     email: payload.email,
                     name: payload.name,
                     profile_picture: payload.picture,
+                    signup_source: dto.source ?? 'website',
                 });
             }
+        }
+
+        // Record which product flow this login came from (e.g. 'free_qr'), so we can count
+        // how many people signed in to use it. $addToSet keeps the list free of duplicates.
+        if (dto.source) {
+            await User.updateOne({ _id: user._id }, { $addToSet: { login_sources: dto.source } });
         }
 
         const tokenPayload = {
