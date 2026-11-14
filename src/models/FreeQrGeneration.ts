@@ -8,7 +8,7 @@ import mongoose, { Schema, Document } from 'mongoose';
 export interface IFreeQrGeneration extends Document {
     user_id: mongoose.Types.ObjectId;
     url: string;
-    pattern: 'square' | 'dotted' | 'rounded';
+    pattern: 'square' | 'dotted' | 'rounded' | 'fluid';
     foreground: string;
     background: string;
     error_level: 'L' | 'M' | 'Q' | 'H';
@@ -22,7 +22,7 @@ const FreeQrGenerationSchema = new Schema<IFreeQrGeneration>(
     {
         user_id: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
         url: { type: String, required: true, trim: true, maxlength: 2000 },
-        pattern: { type: String, enum: ['square', 'dotted', 'rounded'], default: 'square' },
+        pattern: { type: String, enum: ['square', 'dotted', 'rounded', 'fluid'], default: 'square' },
         foreground: { type: String, default: '#000000' },
         background: { type: String, default: '#FFFFFF' },
         error_level: { type: String, enum: ['L', 'M', 'Q', 'H'], default: 'M' },

@@ -1,4 +1,4 @@
-export const QR_PATTERNS = ['square', 'dotted', 'rounded'] as const;
+export const QR_PATTERNS = ['square', 'dotted', 'rounded', 'fluid'] as const;
 export const QR_ERROR_LEVELS = ['L', 'M', 'Q', 'H'] as const;
 
 export interface RecordFreeQrDto {
