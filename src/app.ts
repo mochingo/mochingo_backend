@@ -20,6 +20,9 @@ import webhookRoutes from './routes/webhook.routes.js';
 import onboardingAdminRoutes from './routes/onboarding-admin.routes.js';
 import consumerFreeQrRoutes from './routes/consumer-free-qr.routes.js';
 import adminFreeQrRoutes from './routes/admin-free-qr.routes.js';
+import storePublicRoutes from './routes/store-public.routes.js';
+import consumerStoresRoutes from './routes/consumer-stores.routes.js';
+import adminStoresRoutes from './routes/admin-stores.routes.js';
 import { errorMiddleware } from './middleware/error.middleware.js';
 
 const app = express();
@@ -70,6 +73,9 @@ app.use('/api/webhook', webhookRoutes);
 app.use('/api/admin/onboarding', onboardingAdminRoutes);
 app.use('/api/consumer/free-qr', consumerFreeQrRoutes);
 app.use('/api/admin/free-qr', adminFreeQrRoutes);
+app.use('/api/store', storePublicRoutes);
+app.use('/api/consumer/stores', consumerStoresRoutes);
+app.use('/api/admin/stores', adminStoresRoutes);
 
 // ─── 404 ─────────────────────────────────────────────────────────────────────
 app.use((_req, res) => {

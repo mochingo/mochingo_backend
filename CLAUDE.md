@@ -62,6 +62,16 @@ Default port is **5010**. Health check: `GET /api/health`.
 - `/api/pet-profile` — pet tag setup and public profile
 - `/api/qr` — public QR resolution
 - `/api/webhook` — external apps push onboarding data (API-key protected)
+- **Catalog (store) system** — `Store` owns a snapshot subscription (limits, feature flags, expiry; 7 days visible after expiry, data kept 90 days; see `config/store.config.ts`). Services are `services/store-*.service.ts`; images go through `utils/store-storage.util.ts` (Cloudinary now, `StoreMedia` rows hold `provider` + `public_id` for a later S3 move; 3 MB per photo; folder `mochingo/store_images/<storeId>/...`).
+  - `/api/store` — public: `GET /plans`, `POST /requests` (saves the request, returns a WhatsApp link built from `STORE_REQUEST_WHATSAPP`), `GET /public/:slug`, `/public/:slug/products`, `/public/:slug/products/:id`, `POST /public/:slug/events`
+  - `/api/consumer/stores` — owner (userAuth): `GET /` (their stores; stores invited by Gmail are linked here), then `/:storeId/...` manage routes
+  - `/api/admin/stores` — `super_admin`/`admin` only (`requireAdminRole`): plans, addons, requests, store CRUD, plan/limits/expiry/status/owner/qr, audit, and `/:storeId/manage/...` which is the same manage router as the owner's (`?override=1` skips plan limits). Admin can edit any store.
+  - Manage routes (`routes/store-manage.routes.ts`): `/profile`, `/enquiry`, `/media`, `/logo`, `/:kind` (products|categories|brands|filters|banners) CRUD. Limits and features are enforced in `store-core.service.ts`, never only in the UI.
+  - Products can have **variants** (`option_names` + `variants[]`, each with its own stock and optional price/offer); `min_price` is derived on save and drives price filters and sorting. Filters have a `type`: `options` (pick from a list) or `range` (a number per product, grouped into `buckets` like 100-200, matched with `$expr` in the public listing).
+  - `StorePurchase` (`store_purchases`) is the ledger of what a store bought: `initial`, `renewal`, `plan_change`, `addon`. Written by `applyPlanToStore` and `addAddon` in `store-admin.service.ts`; admin detail returns `purchases`.
+  - **Store filters**: the `store_filters` plan feature turns the filter panel on (older stores without the key count as on). The owner picks which built-in sections show via `PATCH .../storefront-filters` (`settings.filters`: category, brand, price, availability); `GET /public/:slug` returns `filter_panel` (null = no panel) and custom filters only appear when both `store_filters` and `custom_filters` are on.
+  - `POST /api/store/requests` needs a signed-in consumer (userAuth): name/email come from their account, `store_name` and `message` (custom requirement) from the body.
+  - Env: `STORE_REQUEST_WHATSAPP` (digits with country code). Defaults to Mochingo's number in `config/store.config.ts`; a bare 10-digit value is treated as Indian (+91).
 
 ## Environment variables
 
