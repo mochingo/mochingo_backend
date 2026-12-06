@@ -23,6 +23,8 @@ import adminFreeQrRoutes from './routes/admin-free-qr.routes.js';
 import storePublicRoutes from './routes/store-public.routes.js';
 import consumerStoresRoutes from './routes/consumer-stores.routes.js';
 import adminStoresRoutes from './routes/admin-stores.routes.js';
+import { smartQrConsumerRoutes, smartQrPublicRoutes } from './routes/smart-qr.routes.js';
+import adminSmartQrRoutes from './routes/admin-smart-qr.routes.js';
 import { errorMiddleware } from './middleware/error.middleware.js';
 
 const app = express();
@@ -76,6 +78,9 @@ app.use('/api/admin/free-qr', adminFreeQrRoutes);
 app.use('/api/store', storePublicRoutes);
 app.use('/api/consumer/stores', consumerStoresRoutes);
 app.use('/api/admin/stores', adminStoresRoutes);
+app.use('/api/smart-qr', smartQrPublicRoutes);
+app.use('/api/consumer/smart-qr', smartQrConsumerRoutes);
+app.use('/api/admin/smart-qr', adminSmartQrRoutes);
 
 // ─── 404 ─────────────────────────────────────────────────────────────────────
 app.use((_req, res) => {
