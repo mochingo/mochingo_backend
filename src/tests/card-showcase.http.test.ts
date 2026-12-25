@@ -313,3 +313,24 @@ describe('every premium template runs on the same showcase engine', () => {
         assert.equal(foreign.status, 400, 'only the card\'s own photos are accepted');
     });
 });
+
+describe('deleting a template\'s photos', () => {
+    it('clears them from the card, refuses a live template and other people\'s cards', async () => {
+        const owner = await createUser();
+        const other = await createUser();
+        const t = 'dq_ph_discard001';
+        await createCard(owner.id, t, {});
+        const url = `https://res.cloudinary.com/demo/image/upload/v1/mochingo/cards/${t}/portrait1.jpg`;
+        await CardProfile.updateOne({ qr_token: t }, { $set: { template_settings: { olive: { images: { portrait: url }, links: [{ id: 'abcd1', label: 'A', kind: 'external', url: 'https://example.com', icon: 'link', visible: true, image: url }] } } } });
+        const post = (bearer: string, body: Record<string, unknown>) => call(`/api/card/${t}/discard-photos`, { method: 'POST', bearer, body });
+        assert.equal((await post(other.token, { template_key: 'olive' })).status, 404, 'not the owner');
+        assert.equal((await post(owner.token, { template_key: 'classic' })).status, 409, 'the live template keeps its photos');
+        const ok = await post(owner.token, { template_key: 'olive' });
+        assert.equal(ok.status, 200);
+        assert.equal(ok.data.removed, 1);
+        const saved: any = (await CardProfile.findOne({ qr_token: t }))!.template_settings;
+        assert.deepEqual(saved.olive.images, {});
+        assert.equal(saved.olive.links[0].image, undefined);
+        assert.equal(saved.olive.links[0].label, 'A', 'names and links stay');
+    });
+});

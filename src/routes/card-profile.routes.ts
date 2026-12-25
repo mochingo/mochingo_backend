@@ -5,6 +5,7 @@ import { adminId, cardHandle, consumerId, optionalConsumerId } from '../controll
 import { optionalUserAuth, userAuth } from '../middleware/user-auth.middleware.js';
 import { rateLimit } from '../middleware/rate-limit.middleware.js';
 import { getOwnerDesign, listCatalog, saveOwnerDesign, uploadCardImage } from '../services/card-design.service.js';
+import { discardTemplatePhotos } from '../services/card-photos.service.js';
 import { createShowcaseItem, deleteShowcaseItem, getPublicShowcase, getPublicShowcaseItem, listOwnerShowcase, reorderShowcase, updateShowcaseItem } from '../services/card-showcase.service.js';
 import { sendError, sendSuccess } from '../utils/response.util.js';
 import { listUserSubscriptions } from '../services/card-subscription.service.js';
@@ -73,6 +74,11 @@ router.delete('/:token/showcase/:id', userAuth, showcaseWrites, cardHandle((req)
 // One photo for the editor (profile photo, cover, portrait, logo, gallery...). Returns its address; "Save changes" attaches it.
 router.post('/:token/images', userAuth, rateLimit(40, 60_000), upload.single('image'), cardHandle((req) =>
     uploadCardImage(consumerId(req), req.params.token, String(req.body?.template_key ?? ''), String(req.body?.slot ?? ''), req.file?.buffer)
+));
+
+// Deletes one (not live) template's photos for good, from the card and from Cloudinary.
+router.post('/:token/discard-photos', userAuth, rateLimit(20, 60_000), cardHandle((req) =>
+    discardTemplatePhotos(consumerId(req), req.params.token, req.body?.template_key, req.body?.urls)
 ));
 
 export default router;

@@ -290,10 +290,10 @@ export const CARD_TEMPLATES: CardTemplateDefinition[] = [
         palette: ['#F6EFE0', '#CDF34F', '#222222'],
         capabilities: ['portrait', 'stickers', 'tile_photos', 'custom_links', 'showcase'],
         imageSlots: [
-            { key: 'portrait', label: 'Portrait', aspect: '1:1', help: 'Shown like a taped photo print.' },
-            { key: 'artwork_1', label: 'Artwork 1', aspect: '4:5' },
-            { key: 'artwork_2', label: 'Artwork 2', aspect: '4:5' },
-            { key: 'artwork_3', label: 'Artwork 3', aspect: '4:5' },
+            { key: 'portrait', label: 'Portrait', aspect: '5:6', help: 'Shown like a taped photo print.' },
+            { key: 'artwork_1', label: 'Artwork 1', aspect: '1:1' },
+            { key: 'artwork_2', label: 'Artwork 2', aspect: '1:1' },
+            { key: 'artwork_3', label: 'Artwork 3', aspect: '1:1' },
         ],
         optionFields: [
             {
@@ -302,11 +302,10 @@ export const CARD_TEMPLATES: CardTemplateDefinition[] = [
                 type: 'multiselect',
                 choices: [
                     { value: 'daisy', label: 'Daisy' },
-                    { value: 'sparkle', label: 'Sparkle lines' },
                     { value: 'tape', label: 'Tape' },
                     { value: 'underline', label: 'Scribble underline' },
                 ],
-                defaults: ['daisy', 'sparkle', 'tape', 'underline'],
+                defaults: ['daisy', 'tape', 'underline'],
             },
         ],
         showcase: { label: 'Portfolio', detail_label: 'Medium', default_cta: 'Commission a piece' },
