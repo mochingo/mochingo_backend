@@ -28,7 +28,8 @@ async function runTest() {
     console.log('Dynamic QR before setup: status =', qr.status, ', redirect_url =', qr.manual_redirect_url);
 
     console.log('--- 2. Setting up Card Profile via Service (Simulating Customer Scan & Save) ---');
-    const profile = await cardProfileService.setupCardProfile(
+    // This manual script predates the response wrapper, so the result is loosely typed here.
+    const profile: any = await cardProfileService.setupCardProfile(
         String(user._id),
         {
             token: 'cardtest01',
@@ -39,7 +40,6 @@ async function runTest() {
             website: 'www.infomeuae.com',
             instagram: '@shadin',
             location: 'Burjuman, Dubai',
-            subscription_days: 365,
         }
     );
 
@@ -56,7 +56,7 @@ async function runTest() {
     console.log('Dynamic QR after setup: status =', updatedQr?.status, ', redirect_url =', updatedQr?.manual_redirect_url);
 
     console.log('--- 3. Testing Public Resolution (Scanning Live QR) ---');
-    const publicData = await cardProfileService.getCardProfileByToken('cardtest01');
+    const publicData = (await cardProfileService.getCardProfileByToken('cardtest01')) as any;
     console.log('Public resolution result:', {
         name: publicData?.profile.name,
         is_expired: publicData?.is_expired,
@@ -72,7 +72,7 @@ async function runTest() {
     console.log('--- 5. Testing Admin Expiry & Block Controls ---');
     // Test blocking
     await cardProfileService.updateCardByAdmin(String(profile.profile._id), { is_blocked: true });
-    const blockedPublic = await cardProfileService.getCardProfileByToken('cardtest01');
+    const blockedPublic = (await cardProfileService.getCardProfileByToken('cardtest01')) as any;
     console.log('After block: is_blocked =', blockedPublic?.is_blocked);
 
     // Test unblocking & setting expired date
@@ -82,7 +82,7 @@ async function runTest() {
         is_blocked: false,
         expires_at: pastDate,
     });
-    const expiredPublic = await cardProfileService.getCardProfileByToken('cardtest01');
+    const expiredPublic = (await cardProfileService.getCardProfileByToken('cardtest01')) as any;
     console.log('After expiry change to past: is_expired =', expiredPublic?.is_expired, ', days_left =', expiredPublic?.days_left);
 
     // Restore 365 days
@@ -92,7 +92,7 @@ async function runTest() {
         is_blocked: false,
         expires_at: nextYear,
     });
-    const restoredPublic = await cardProfileService.getCardProfileByToken('cardtest01');
+    const restoredPublic = (await cardProfileService.getCardProfileByToken('cardtest01')) as any;
     console.log('After restoring expiry: is_expired =', restoredPublic?.is_expired, ', days_left =', restoredPublic?.days_left);
 
     console.log('ALL TESTS PASSED SUCCESSFULLY!');

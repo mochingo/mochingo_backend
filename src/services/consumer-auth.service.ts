@@ -2,6 +2,7 @@ import { OAuth2Client } from 'google-auth-library';
 import User from '../models/User.js';
 import { signToken } from '../utils/token.util.js';
 import { env } from '../config/env.js';
+import { isDevOrTestEnv } from '../config/card-studio.config.js';
 import { ConsumerLoginDto } from '../dto/consumer-auth.dto.js';
 
 const client = new OAuth2Client(env.googleClientId || 'mock-client-id');
@@ -20,8 +21,13 @@ export class ConsumerAuthService {
     async loginWithGoogle(dto: ConsumerLoginDto): Promise<{ user: UserResponseDto; token: string }> {
         let payload: any;
         
-        // Mock verification for testing if no real client ID is set
+        // Mock verification for local testing only. It accepts ANY identity the caller types in, so it must never
+        // run unless NODE_ENV is explicitly "development" or "test"; otherwise a missing GOOGLE_CLIENT_ID would let
+        // anyone sign in as anyone.
         if (!env.googleClientId || env.googleClientId === 'mock-client-id') {
+            if (!isDevOrTestEnv()) {
+                throw new Error('Google sign-in is not configured on this server.');
+            }
             // For mock, assume the credential is just a JSON string or we mock a payload
             try {
                 payload = JSON.parse(dto.credential);

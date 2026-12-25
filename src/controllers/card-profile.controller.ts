@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { cardProfileService } from '../services/card-profile.service.js';
+import { CardAccessError } from '../services/card-subscription.service.js';
 import { validateSetupCardProfileDto } from '../dto/card-profile.dto.js';
 import { sendSuccess, sendError } from '../utils/response.util.js';
 
@@ -13,6 +14,11 @@ export const setupCardProfile = async (req: Request, res: Response, next: NextFu
         const result = await cardProfileService.setupCardProfile(userId, dto, imageBuffer, imageMimeType);
         sendSuccess(res, result, 'Digital card profile successfully saved');
     } catch (error) {
+        if (error instanceof CardAccessError) {
+            // e.g. an expired premium template: the frontend reads `data.code` to offer "Renew".
+            sendError(res, error.message, { code: error.code }, error.status);
+            return;
+        }
         sendError(res, (error as Error).message, null, 400);
     }
 };
@@ -21,6 +27,9 @@ export const getCardProfileByToken = async (req: Request, res: Response, next: N
     try {
         const { token } = req.params;
         const result = await cardProfileService.getCardProfileByToken(token);
+
+        // A card can become unavailable at any moment (expiry, revocation). Never let a browser or CDN keep a copy.
+        res.set('Cache-Control', 'no-store, max-age=0');
 
         if (!result) {
             sendError(res, 'Digital card profile not found', null, 404);

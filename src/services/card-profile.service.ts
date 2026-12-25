@@ -4,6 +4,28 @@ import User from '../models/User.js';
 import { SetupCardProfileDto } from '../dto/card-profile.dto.js';
 import { uploadToCloudinary } from '../utils/cloudinary.util.js';
 import { env } from '../config/env.js';
+import { DEFAULT_TEMPLATE_KEY, isRendererReady } from '../config/card-studio.config.js';
+import { assertCardEditable, publicDesign } from './card-design.service.js';
+import { visibleShowcaseCount } from './card-showcase.service.js';
+import { resolveTemplateAvailability, subscriptionDto, UnavailableReason } from './card-subscription.service.js';
+import CardTemplateSubscription from '../models/CardTemplateSubscription.js';
+
+/** Photos are checked by their first bytes, not by the file name or the type the browser claims. */
+const looksLikeImage = (buf: Buffer): boolean =>
+    (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) || // JPEG
+    (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) || // PNG
+    (buf.length > 12 && buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WEBP'); // WebP
+
+/**
+ * A photo URL from the client is trusted only if it is the one already saved on the card, or an https
+ * Cloudinary address. Anything else (data: URIs, other sites) is ignored, so images are never stored inside the
+ * database document and a card cannot be pointed at an arbitrary address.
+ */
+const acceptablePhotoUrl = (candidate: string | undefined, current: string | null | undefined): string | undefined => {
+    if (!candidate) return undefined;
+    if (current && candidate === current) return candidate;
+    return /^https:\/\/res\.cloudinary\.com\//.test(candidate) ? candidate : undefined;
+};
 
 // Safely parse FRONTEND_URL — avoids broken strings like "FRONTEND_URL=https:/..."
 const getCardFrontendBaseUrl = (): string => {
@@ -17,13 +39,42 @@ const getCardFrontendBaseUrl = (): string => {
 };
 
 export interface CardProfileResponse {
+    available: true;
     profile: ICardProfile;
+    template_key: string;
+    /** This template's own saved settings. Other templates' settings are not sent. */
+    design: ReturnType<typeof publicDesign>;
     is_expired: boolean;
     is_blocked: boolean;
     expires_at: Date;
     days_left: number;
     support_phone: string;
 }
+
+/**
+ * Returned instead of the profile when the card's premium template cannot be shown (subscription expired, access
+ * revoked...). It carries NO profile data, so nothing private leaks from an unavailable card.
+ */
+export interface CardUnavailableResponse {
+    available: false;
+    unavailable_reason: UnavailableReason;
+    support_phone: string;
+}
+
+const SUPPORT_PHONE = '7012254579';
+
+/** The card as sent to the public: the saved settings of templates the visitor is not looking at are left out. */
+const publicProfile = (card: ICardProfile): ICardProfile => {
+    const { template_settings, draft_template_key, ...rest } = card.toObject();
+    void template_settings;
+    void draft_template_key; // a private choice of the owner, not for visitors
+    return rest as ICardProfile;
+};
+
+const templateFields = async (card: ICardProfile) => {
+    const key = card.template_key || DEFAULT_TEMPLATE_KEY;
+    return { template_key: key, design: publicDesign(card, await visibleShowcaseCount(card)) };
+};
 
 class CardProfileService {
     async setupCardProfile(
@@ -50,16 +101,23 @@ class CardProfileService {
             throw new Error('User not found');
         }
 
-        // 3. Handle image upload with robust fallback
-        let photo_url: string | undefined = dto.photo_url || undefined;
+        // 3. Handle the photo. Never store image bytes in the database: if the upload fails, the save fails.
+        const existingCard = await CardProfile.findOne({ qr_token: dto.token });
+        if (existingCard && String(existingCard.owner_id) === String(userId)) {
+            await assertCardEditable(existingCard); // an expired premium card cannot be edited or re-published
+        }
+
+        let photo_url: string | undefined = acceptablePhotoUrl(dto.photo_url, existingCard?.photo_url);
         if (imageBuffer) {
+            if (!looksLikeImage(imageBuffer)) throw new Error('Please upload a JPG, PNG or WebP photo.');
             try {
                 photo_url = await uploadToCloudinary(imageBuffer, 'mochingo/cards');
             } catch (cloudErr) {
-                console.warn('Cloudinary upload failed, falling back to base64 data URI:', cloudErr);
-                photo_url = `data:${imageMimeType};base64,${imageBuffer.toString('base64')}`;
+                console.error('Card photo upload failed:', cloudErr);
+                throw new Error('We could not upload your photo. Please try again in a moment.');
             }
         }
+        void imageMimeType;
 
         const profileData: any = {
             name: dto.name || '',
@@ -75,6 +133,9 @@ class CardProfileService {
 
         if (photo_url) {
             profileData.photo_url = photo_url;
+        } else if (dto.photo_url === '' && !imageBuffer && existingCard && String(existingCard.owner_id) === String(userId)) {
+            // The owner asked to remove the photo (an explicit empty value; leaving the field out keeps it).
+            profileData.photo_url = null;
         }
 
         // 4. Check if card profile already exists
@@ -133,17 +194,24 @@ class CardProfileService {
             : 365;
 
         return {
-            profile: cardProfile!,
+            available: true,
+            profile: publicProfile(cardProfile!),
+            ...(await templateFields(cardProfile!)),
             is_expired: isExpired,
             is_blocked: Boolean(cardProfile!.is_blocked || cardProfile!.is_active === false),
             expires_at: expiresAt,
             days_left: daysLeft,
-            support_phone: '7012254579',
+            support_phone: SUPPORT_PHONE,
         };
     }
 
-    async getCardProfileByToken(token: string): Promise<CardProfileResponse | null> {
-        const card = await CardProfile.findOne({ qr_token: token });
+    /**
+     * The public card, as seen by anyone who scans it. Older cards (no template_key) come back as Classic with the
+     * same fields as before, plus the new template fields. A premium card whose subscription is not active comes back
+     * as "unavailable" with no profile data at all; the check happens here on every request, so it cannot be skipped.
+     */
+    async getCardProfileByToken(token: string): Promise<CardProfileResponse | CardUnavailableResponse | null> {
+        const card = await CardProfile.findOne({ qr_token: String(token).toLowerCase() }); // tokens are stored in lower case
         if (!card) {
             return null;
         }
@@ -156,18 +224,35 @@ class CardProfileService {
             ? Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)))
             : 0;
 
+        // Blocked and expired cards keep their existing screens; the template check applies to cards that would otherwise show.
+        if (!isBlocked && !isExpired) {
+            // A template whose design has not been released is never published, whatever the database says
+            // (for example a card edited by hand). It is shown as unavailable, not as a different design.
+            if (!isRendererReady(card.template_key || DEFAULT_TEMPLATE_KEY)) {
+                return { available: false, unavailable_reason: 'template_unavailable', support_phone: SUPPORT_PHONE };
+            }
+            const availability = await resolveTemplateAvailability(String(card.owner_id), card.template_key);
+            if (!availability.available) {
+                return { available: false, unavailable_reason: availability.reason, support_phone: SUPPORT_PHONE };
+            }
+        }
+
         return {
-            profile: card,
+            available: true,
+            profile: publicProfile(card),
+            ...(await templateFields(card)),
             is_expired: isExpired,
             is_blocked: isBlocked,
             expires_at: expiresAt,
             days_left: daysLeft,
-            support_phone: '7012254579',
+            support_phone: SUPPORT_PHONE,
         };
     }
 
     async getMyCards(userId: string): Promise<any[]> {
         const cards = await CardProfile.find({ owner_id: userId }).sort({ created_at: -1 });
+        const subs = await CardTemplateSubscription.find({ user_id: userId });
+        const subByKey = new Map(subs.map((s) => [s.template_key, subscriptionDto(s)]));
         const now = new Date();
         return cards.map((card) => {
             const expiresAt = card.expires_at;
@@ -176,12 +261,17 @@ class CardProfileService {
             const daysLeft = expiresAt
                 ? Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now.getTime()) / (1000 * 60 * 60 * 24)))
                 : 0;
+            const key = card.template_key || DEFAULT_TEMPLATE_KEY;
             return {
                 ...card.toObject(),
+                template_key: key,
+                template_subscription: key === DEFAULT_TEMPLATE_KEY ? null : subByKey.get(key) ?? null,
+                draft_template_key: card.draft_template_key || null,
+                draft_template_subscription: card.draft_template_key ? subByKey.get(card.draft_template_key) ?? null : null,
                 is_expired: isExpired,
                 is_blocked: isBlocked,
                 days_left: daysLeft,
-                support_phone: '7012254579',
+                support_phone: SUPPORT_PHONE,
             };
         });
     }

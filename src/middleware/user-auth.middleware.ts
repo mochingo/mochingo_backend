@@ -25,3 +25,17 @@ export const userAuth = (req: Request, res: Response, next: NextFunction): void 
         sendError(res, 'Invalid or expired token', null, 401);
     }
 };
+
+/** Like `userAuth`, but a visitor who is not signed in (or has a bad token) simply continues without `req.user`. */
+export const optionalUserAuth = (req: Request, _res: Response, next: NextFunction): void => {
+    try {
+        const token = req.headers.authorization?.split(' ')[1] || req.cookies?.mochingo_consumer_token;
+        if (token) {
+            const decoded = verifyToken(token);
+            if (decoded.role === 'consumer') (req as any).user = decoded;
+        }
+    } catch {
+        // not signed in: carry on as a visitor
+    }
+    next();
+};

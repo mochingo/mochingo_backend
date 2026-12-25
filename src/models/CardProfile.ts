@@ -14,6 +14,16 @@ export interface ICardProfile extends Document {
     instagram?: string;
     location?: string;
 
+    // Card Studio. A card with no template_key is a Classic card (every card created before templates existed).
+    template_key?: string;
+    /** A template the owner has chosen whose renderer is not released yet. Not published; template_key stays as it was. */
+    draft_template_key?: string | null;
+    /**
+     * Each template keeps its own settings, so switching templates never loses work, e.g.
+     * { classic: { theme: { accent: '#5B2FD0' } }, breeze: { theme: {...} } }.
+     */
+    template_settings?: Record<string, { theme?: Record<string, string> }>;
+
     // Subscription Details (Yearly: 365 days)
     activated_at: Date;
     expires_at: Date;
@@ -38,6 +48,10 @@ const CardProfileSchema = new Schema<ICardProfile>(
         website: { type: String, default: '', trim: true },
         instagram: { type: String, default: '', trim: true },
         location: { type: String, default: '', trim: true },
+
+        template_key: { type: String, default: 'classic', index: true },
+        draft_template_key: { type: String, default: null },
+        template_settings: { type: Schema.Types.Mixed, default: () => ({}) },
 
         activated_at: { type: Date, default: Date.now },
         expires_at: {
