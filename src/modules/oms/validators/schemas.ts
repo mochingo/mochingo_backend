@@ -1,6 +1,6 @@
 import Joi from 'joi';
 import { ALL_PERMISSIONS, ROLE_KEYS } from '../constants/permissions.js';
-import { CUSTOMER_TYPES, LINK_TYPES, MOVEMENT_TYPES, ORDER_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, PRODUCT_TYPES } from '../constants/order.constants.js';
+import { CUSTOMER_TYPES, LINK_TYPES, MATERIAL_MOVEMENT_TYPES, MOVEMENT_TYPES, ORDER_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, PRODUCT_TYPES } from '../constants/order.constants.js';
 import { amount, currency, dates, day, link, objectId, paging, text } from './validate.js';
 
 const password = () => Joi.string().min(10).max(72).pattern(/[A-Za-z]/).pattern(/\d/).messages({
@@ -88,8 +88,15 @@ const variantKeys = {
     low_stock_threshold: stock(),
     is_active: flag(),
 };
+const pieces = () => Joi.number().integer().min(1).max(10_000_000);
+/** Raw materials that went into the pieces being added. Nothing is deducted unless it is listed here. */
+const materialsUsed = () => Joi.array().max(100).items(Joi.object({ material: objectId().required(), quantity: pieces().required() })).unique('material');
 export const createVariantBody = Joi.object({ ...variantKeys, attributes: attributes().min(1).required(), initial_stock: stock().default(0) });
+export const addVariantBody = createVariantBody.keys({ materials_used: materialsUsed() });
 export const updateVariantBody = patch(variantKeys);
+/** Made while packing: how many of which raw material or product go into one. Empty = it has its own stock. */
+const parts = () => Joi.array().max(50).items(Joi.object({ material: objectId(), variant: objectId(), quantity: pieces().required() }).xor('material', 'variant'))
+    .unique((a, b) => (a.material ?? a.variant) === (b.material ?? b.variant));
 const productKeys = {
     name: Joi.string().trim().min(2).max(160),
     sku: sku(),
@@ -102,12 +109,14 @@ const productKeys = {
     is_active: flag(),
     is_favourite: flag(),
     track_stock: flag(),
+    parts: parts(),
     low_stock_threshold: stock(),
 };
 export const createProductBody = Joi.object({
-    ...required(productKeys, ['sku', 'description', 'images', 'is_active', 'is_favourite', 'track_stock', 'low_stock_threshold']),
+    ...required(productKeys, ['sku', 'description', 'images', 'is_active', 'is_favourite', 'track_stock', 'parts', 'low_stock_threshold']),
     initial_stock: stock().default(0),
     variants: Joi.array().max(100).items(createVariantBody).default([]),
+    materials_used: materialsUsed(),
 });
 export const updateProductBody = patch(productKeys);
 export const productListQuery = Joi.object({ ...paging, category: objectId(), active: flag(), favourite: flag(), product_type: Joi.string().valid(...PRODUCT_TYPES) });
@@ -305,8 +314,30 @@ export const stockChangeBody = Joi.object({
     counted_stock: stock(),
     reason: Joi.string().trim().max(500).allow('').default(''),
     request_id: requestId(),
+    materials_used: Joi.when('type', { is: 'addition', then: materialsUsed(), otherwise: Joi.forbidden() }),
 }).xor('quantity', 'counted_stock');
 export const stockListQuery = Joi.object({ ...paging, category: objectId(), low: flag() });
+const materialKeys = { name: Joi.string().trim().min(2).max(120), unit: Joi.string().trim().min(1).max(20), low_stock_threshold: stock() };
+/** Whatever is bought has a vendor and a price: `cost` is what was paid for all of it, in the default currency. */
+const bought = (ref: string, is: Joi.Schema) => ({
+    supplier: Joi.string().trim().min(2).max(160).when(ref, { is, then: Joi.required(), otherwise: Joi.forbidden() }),
+    cost: amount().when(ref, { is, then: Joi.required(), otherwise: Joi.forbidden() }),
+});
+export const createMaterialBody = Joi.object({
+    ...required(materialKeys, ['unit', 'low_stock_threshold']), initial_stock: stock(), ...bought('initial_stock', Joi.number().greater(0).required()),
+});
+export const updateMaterialBody = patch({ ...materialKeys, is_active: flag() });
+export const materialChangeBody = Joi.object({
+    type: Joi.string().valid('purchase', 'used', 'adjustment').required(),
+    quantity: pieces().when('type', { is: 'adjustment', then: Joi.forbidden(), otherwise: Joi.required() }),
+    /** The number actually counted. */
+    counted_stock: stock().when('type', { is: 'adjustment', then: Joi.required(), otherwise: Joi.forbidden() }),
+    ...bought('type', Joi.valid('purchase').required()),
+    reason: Joi.when('type', { is: 'purchase', then: text(500).default(''), otherwise: reason().required() }),
+    request_id: requestId().required(),
+});
+export const materialListQuery = Joi.object({ ...paging, low: flag(), inactive: flag() });
+export const materialMovementQuery = Joi.object({ ...paging, ...dates, type: Joi.string().valid(...MATERIAL_MOVEMENT_TYPES), material: objectId() });
 export const movementListQuery = Joi.object({ ...paging, ...dates, type: Joi.string().valid(...MOVEMENT_TYPES), variant: objectId(), product: objectId() });
 
 // ---- reporting, logs, settings

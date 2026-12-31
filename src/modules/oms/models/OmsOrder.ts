@@ -19,6 +19,18 @@ export interface ICustomisation {
 /** A link the customer gave for this product, for its QR code or NFC tag. */
 export interface IItemLink { type: (typeof LINK_TYPES)[number]; url: string }
 
+/** A part that went into one piece. Exactly one of `material` and `variant` is set. */
+export interface IItemPart {
+    material: Types.ObjectId | null;
+    product: Types.ObjectId | null;
+    variant: Types.ObjectId | null;
+    name: string;
+    variant_name: string;
+    sku: string;
+    unit: string;
+    quantity: number;
+}
+
 /** Name, SKU and price are copies taken when the order was made. Later catalogue changes never touch them. */
 export interface IOrderItem {
     _id: Types.ObjectId;
@@ -28,6 +40,8 @@ export interface IOrderItem {
     variant_name: string;
     sku: string;
     track_stock: boolean;
+    /** Copied from the product each time the order is packed, so exactly these come back. They replace its own stock. */
+    parts: IItemPart[];
     quantity: number;
     unit_price: number;
     line_total: number;
@@ -72,6 +86,7 @@ export type StockState = (typeof STOCK_STATES)[number];
 export interface IStockTask {
     kind: 'pack' | 'restore';
     movement: MovementType;
+    /** `variant` is the raw material's id for a part that is one. */
     lines: { variant: Types.ObjectId; restock: number }[];
     final_state: StockState;
     reason: string;
@@ -174,6 +189,14 @@ const itemSchema = new Schema<IOrderItem>({
     variant_name: { type: String, default: '' },
     sku: { type: String, required: true },
     track_stock: { type: Boolean, required: true },
+    parts: {
+        type: [new Schema<IItemPart>({
+            material: ref('OmsMaterial', { default: null }), product: ref('OmsProduct', { default: null }), variant: ref('OmsVariant', { default: null }),
+            name: { type: String, required: true }, variant_name: { type: String, default: '' }, sku: { type: String, default: '' }, unit: { type: String, default: '' },
+            quantity: { type: Number, required: true, min: 1 },
+        }, { _id: false })],
+        default: [],
+    },
     quantity: { type: Number, required: true, min: 1 },
     unit_price: money,
     line_total: money,

@@ -3,6 +3,7 @@ import { sendSuccess } from '../../../utils/response.util.js';
 import { categoryService, productService } from '../services/catalog.service.js';
 import { customerService } from '../services/customer.service.js';
 import { inventoryService } from '../services/inventory.service.js';
+import { materialService } from '../services/material.service.js';
 import { actorOf } from '../types/index.js';
 import { bodyOf, queryOf } from '../validators/validate.js';
 
@@ -31,6 +32,14 @@ export const productController = {
     updateVariant: async (req: Request, res: Response) =>
         sendSuccess(res, await productService.updateVariant(actorOf(req), req.params.id, req.params.variantId, bodyOf(req)), 'Variant updated'),
     removeVariant: async (req: Request, res: Response) => sendSuccess(res, await productService.removeVariant(actorOf(req), req.params.id, req.params.variantId), 'Variant deleted'),
+};
+
+export const materialController = {
+    list: async (req: Request, res: Response) => sendSuccess(res, await materialService.list(queryOf(req))),
+    movements: async (req: Request, res: Response) => sendSuccess(res, await materialService.movements(actorOf(req), queryOf(req))),
+    create: async (req: Request, res: Response) => sendSuccess(res, await materialService.create(actorOf(req), bodyOf(req)), 'Raw material added', 201),
+    update: async (req: Request, res: Response) => sendSuccess(res, await materialService.update(actorOf(req), req.params.id, bodyOf(req)), 'Raw material updated'),
+    change: async (req: Request, res: Response) => sendSuccess(res, await materialService.change(actorOf(req), req.params.id, bodyOf(req)), 'Stock updated', 201),
 };
 
 export const inventoryController = {

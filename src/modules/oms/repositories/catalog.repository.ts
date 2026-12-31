@@ -45,6 +45,7 @@ export const productRepository = {
         ]);
         return { items, total };
     },
+    usingAsPart: (variants: unknown[]) => OmsProduct.findOne({ 'parts.variant': { $in: variants } }).lean<IOmsProduct>(),
     async isUsed(id: string) {
         const [order, movement] = await Promise.all([
             OmsOrder.exists({ 'items.product': id }),

@@ -111,7 +111,7 @@ const buildItems = async (input: ItemInput[], currency: string, existing: IOrder
         const unit_price = roundMoney(i.unit_price, currency);
         const common = {
             quantity: i.quantity, unit_price, line_total: roundMoney(unit_price * i.quantity, currency),
-            customisation: i.customisation as ICustomisation, links: i.links ?? [], files: i.files.map((f) => new Types.ObjectId(f)),
+            parts: [], customisation: i.customisation as ICustomisation, links: i.links ?? [], files: i.files.map((f) => new Types.ObjectId(f)),
         };
         if (old && String(old.variant) === i.variant) {
             return {

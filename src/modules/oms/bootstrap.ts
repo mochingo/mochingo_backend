@@ -4,6 +4,7 @@ import OmsCategory from './models/OmsCategory.js';
 import OmsCourier from './models/OmsCourier.js';
 import OmsCustomer from './models/OmsCustomer.js';
 import OmsInventoryMovement from './models/OmsInventoryMovement.js';
+import OmsMaterial, { OmsMaterialMovement } from './models/OmsMaterial.js';
 import { OmsCounter, OmsFile, OmsSettings } from './models/OmsMeta.js';
 import OmsDeletedOrder from './models/OmsDeletedOrder.js';
 import OmsOrder from './models/OmsOrder.js';
@@ -17,7 +18,7 @@ import OmsUser from './models/OmsUser.js';
 import { recoverStockTasks } from './jobs/recover-stock.job.js';
 
 export const OMS_MODELS = [
-    OmsActivityLog, OmsCategory, OmsCourier, OmsCustomer, OmsInventoryMovement, OmsCounter, OmsFile, OmsSettings,
+    OmsActivityLog, OmsCategory, OmsCourier, OmsCustomer, OmsInventoryMovement, OmsMaterial, OmsMaterialMovement, OmsCounter, OmsFile, OmsSettings,
     OmsDeletedOrder, OmsOrder, OmsOrderDraft, OmsPayment, OmsProduct, OmsVariant, OmsRole, OmsSalesPerson, OmsOrderSource, OmsSession, OmsUser,
 ];
 

@@ -3,7 +3,7 @@ import { rateLimit } from '../../../middleware/rate-limit.middleware.js';
 import { sendError } from '../../../utils/response.util.js';
 import { fileController, reportController, salesController, settingsController, userController } from '../controllers/admin.controller.js';
 import { authController } from '../controllers/auth.controller.js';
-import { categoryController, customerController, inventoryController, productController } from '../controllers/catalog.controller.js';
+import { categoryController, customerController, inventoryController, materialController, productController } from '../controllers/catalog.controller.js';
 import { draftController, labelController, orderController, paymentController, shippingController } from '../controllers/order.controller.js';
 import { adminOnly, allow, allowAll, checkIds, handle, omsAuth, omsAuthPending, omsErrorHandler, omsReady, singleFile } from '../middlewares/index.js';
 import { LABEL_PERMISSIONS } from '../services/label.service.js';
@@ -54,12 +54,17 @@ r.post('/products', allow('products.manage'), validate('body', s.createProductBo
 r.get('/products/:id', allow('products.view', 'orders.create'), handle(productController.get));
 r.patch('/products/:id', allow('products.manage'), validate('body', s.updateProductBody), handle(productController.update));
 r.delete('/products/:id', allow('products.manage'), handle(productController.remove));
-r.post('/products/:id/variants', allow('products.manage'), validate('body', s.createVariantBody), handle(productController.addVariant));
+r.post('/products/:id/variants', allow('products.manage'), validate('body', s.addVariantBody), handle(productController.addVariant));
 r.patch('/products/:id/variants/:variantId', allow('products.manage'), validate('body', s.updateVariantBody), handle(productController.updateVariant));
 r.delete('/products/:id/variants/:variantId', allow('products.manage'), handle(productController.removeVariant));
 
 r.get('/inventory', allow('inventory.view'), validate('query', s.stockListQuery), handle(inventoryController.list));
 r.get('/inventory/movements', allow('inventory.view'), validate('query', s.movementListQuery), handle(inventoryController.movements));
+r.get('/inventory/materials', allow('inventory.view'), validate('query', s.materialListQuery), handle(materialController.list));
+r.post('/inventory/materials', allow('inventory.adjust'), validate('body', s.createMaterialBody), handle(materialController.create));
+r.get('/inventory/materials/movements', allow('inventory.view'), validate('query', s.materialMovementQuery), handle(materialController.movements));
+r.patch('/inventory/materials/:id', allow('inventory.adjust'), validate('body', s.updateMaterialBody), handle(materialController.update));
+r.post('/inventory/materials/:id/movements', allow('inventory.adjust'), validate('body', s.materialChangeBody), handle(materialController.change));
 r.post('/inventory/:variantId/movements', allow('inventory.adjust'), validate('body', s.stockChangeBody), handle(inventoryController.change));
 
 r.get('/orders', allow('orders.view'), validate('query', s.orderListQuery), handle(orderController.list));

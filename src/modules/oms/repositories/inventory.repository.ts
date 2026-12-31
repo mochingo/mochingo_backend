@@ -3,8 +3,7 @@ import { OmsVariant, type IOmsVariant } from '../models/OmsProduct.js';
 import OmsInventoryMovement, { type IOmsInventoryMovement } from '../models/OmsInventoryMovement.js';
 import { containsRegex, type PageQuery } from '../utils/query.js';
 import type { DateRange } from '../utils/dates.js';
-
-const KEEP_OPS = 200;
+import { stockRow } from './stock-row.js';
 
 export interface StockRow {
     variant_id: Types.ObjectId;
@@ -34,6 +33,7 @@ const stockRows = (): PipelineStage[] => [
 ];
 
 export const inventoryRepository = {
+    ...stockRow<IOmsVariant>(OmsVariant),
     findByKey: (key: string, session?: ClientSession) => OmsInventoryMovement.findOne({ idempotency_key: key }).session(session ?? null).lean<IOmsInventoryMovement>(),
     async createPending(data: Partial<IOmsInventoryMovement>, session?: ClientSession) {
         await OmsInventoryMovement.create([{ ...data, state: 'pending' }], { session });
@@ -45,36 +45,6 @@ export const inventoryRepository = {
             { new: true, session }
         ).lean<IOmsInventoryMovement>(),
     dropPending: (key: string, session?: ClientSession) => OmsInventoryMovement.deleteOne({ idempotency_key: key, state: 'pending' }, { session }),
-
-    /**
-     * One atomic step on the variant row: checks availability, changes the stock and records the operation key together.
-     * Returns null when the key was already used or there is not enough stock.
-     */
-    async changeStock(variantId: unknown, key: string, change: { delta: number } | { setTo: number }, allowNegative: boolean, session?: ClientSession) {
-        const filter: Record<string, any> = { _id: variantId, 'recent_ops.key': { $ne: key } };
-        if ('delta' in change && change.delta < 0 && !allowNegative) filter.stock = { $gte: -change.delta };
-        const next = 'delta' in change ? { $add: ['$stock', change.delta] } : { $literal: change.setTo };
-        const doc = await OmsVariant.findOneAndUpdate(
-            filter,
-            [
-                {
-                    $set: {
-                        stock: next,
-                        recent_ops: {
-                            $slice: [{ $concatArrays: [{ $ifNull: ['$recent_ops', []] }, [{ key: { $literal: key }, prev: '$stock', next }]] }, -KEEP_OPS],
-                        },
-                        updated_at: '$$NOW',
-                    },
-                },
-            ],
-            { new: true, session }
-        ).select('+recent_ops').lean<IOmsVariant>();
-        return doc?.recent_ops.find((o) => o.key === key) ?? null;
-    },
-    async findOp(variantId: unknown, key: string, session?: ClientSession) {
-        const doc = await OmsVariant.findById(variantId).select('+recent_ops').session(session ?? null).lean<IOmsVariant>();
-        return { exists: Boolean(doc), stock: doc?.stock ?? 0, op: doc?.recent_ops.find((o) => o.key === key) ?? null };
-    },
 
     /** Everything the current pack did (or was about to do) for an order. */
     packMovements: (orderId: unknown, cycle: number, session?: ClientSession) =>

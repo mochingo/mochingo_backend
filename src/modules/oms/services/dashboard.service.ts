@@ -5,6 +5,7 @@ import { can, type Actor } from '../types/index.js';
 import { dateRange, today } from '../utils/dates.js';
 import { roundMoney } from '../utils/money.js';
 import { inventoryService } from './inventory.service.js';
+import { materialService } from './material.service.js';
 import { IN_PRINT_QUEUE, LABEL_PERMISSIONS } from './label.service.js';
 import { delayedFilter, draftScope, QUEUES } from './order-rules.js';
 import { buildOrderFilter, castActorScope } from './order.service.js';
@@ -69,7 +70,7 @@ export const dashboardService = {
     async notifications(actor: Actor) {
         const [scope, { delayed_after_days: days }] = await Promise.all([buildOrderFilter(actor, {}), settingsService.get()]);
         const orders = async (extra: Record<string, unknown>) => (can(actor, 'orders.view') ? orderRepository.count({ $and: [scope, extra] }) : 0);
-        const [delayed, incomplete, assigned, toPack, waitingStock, toShip, toPickup, toDelete, inspect, labels, expense, stock] = await Promise.all([
+        const [delayed, incomplete, assigned, toPack, waitingStock, toShip, toPickup, toDelete, inspect, labels, expense, stock, materials] = await Promise.all([
             orders(delayedFilter(days)),
             can(actor, 'orders.view') ? draftRepository.count(draftScope(actor)) : 0,
             orders({ assigned_to: actor.id, status: { $in: ['order_created', 'customising', 'packing', 'packed'] } }),
@@ -82,6 +83,7 @@ export const dashboardService = {
             LABEL_PERMISSIONS.some((p) => can(actor, p)) ? orders(IN_PRINT_QUEUE) : 0,
             can(actor, 'shipping.expense') ? orders({ 'shipping.shipped_at': { $ne: null }, 'shipping.actual_expense': null }) : 0,
             can(actor, 'inventory.view') ? inventoryService.lowStock(1).then((s) => s.total) : 0,
+            can(actor, 'inventory.view') ? materialService.countLow() : 0,
         ]);
         const all = [
             { key: 'to_delete', count: toDelete, text: 'waiting for you to approve deleting', link: '/orders?queue=to_delete' },
@@ -96,6 +98,7 @@ export const dashboardService = {
             { key: 'labels', count: labels, text: labels === 1 ? 'address waiting to be printed' : 'addresses waiting to be printed', link: '/shipping/labels' },
             { key: 'expense', count: expense, text: 'shipped without a courier expense', link: '/shipping?missing_expense=true' },
             { key: 'stock', count: stock, text: 'low on stock', link: '/inventory?low=true' },
+            { key: 'materials', count: materials, text: materials === 1 ? 'raw material running low' : 'raw materials running low', link: '/inventory/materials?low=true' },
         ];
         return all.filter((n) => n.count > 0);
     },

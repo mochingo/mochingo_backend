@@ -54,6 +54,12 @@ export const MOVEMENT_TYPES = [
     'initial', 'addition', 'adjustment', 'order_packed', 'pack_reverted', 'cancel_restock', 'return_restock', 'write_off',
 ] as const;
 export type MovementType = (typeof MOVEMENT_TYPES)[number];
+/** The second row: materials that are parts of an ordered product. The same words as for products. */
+export const MATERIAL_MOVEMENT_TYPES = [
+    'initial', 'purchase', 'used', 'adjustment',
+    'order_packed', 'pack_reverted', 'cancel_restock', 'return_restock', 'write_off',
+] as const;
+export type MaterialMovementType = (typeof MATERIAL_MOVEMENT_TYPES)[number];
 
 /** Countries that have no postal codes in everyday use. */
 export const NO_POSTAL_CODE = ['AE', 'QA', 'HK'];

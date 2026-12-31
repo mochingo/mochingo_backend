@@ -15,6 +15,8 @@ import { freeSku, productSku, variantSku } from '../utils/sku.js';
 import { activityService } from './activity.service.js';
 import { fileService } from './file.service.js';
 import { inventoryService } from './inventory.service.js';
+import { materialService, materialsText, type MaterialUse } from './material.service.js';
+import { assertNoPart, canMake, checkParts, partsOf, partsText, type PartInput } from './parts.service.js';
 import { settingsService } from './settings.service.js';
 
 interface VariantInput {
@@ -25,8 +27,8 @@ interface VariantInput {
     is_active?: boolean;
     initial_stock?: number;
 }
-type ProductInput = Partial<Omit<IOmsProduct, 'category' | 'images'>> & {
-    category?: string; images?: string[]; low_stock_threshold?: number; initial_stock?: number; variants?: VariantInput[];
+type ProductInput = Partial<Omit<IOmsProduct, 'category' | 'images' | 'parts'>> & {
+    parts?: PartInput[]; category?: string; images?: string[]; low_stock_threshold?: number; initial_stock?: number; variants?: VariantInput[]; materials_used?: MaterialUse[];
 };
 
 const variantName = (attributes: { name: string; value: string }[]) => attributes.map((a) => a.value).join(' / ');
@@ -71,13 +73,17 @@ const visibleVariants = (p: IOmsProduct, variants: IOmsVariant[]) =>
     variants.filter((v) => String(v.product) === String(p._id) && v.is_default === !p.has_variants);
 
 const withVariants = async (products: IOmsProduct[]) => {
-    const [variants, categories] = await Promise.all([variantRepository.forProducts(products.map((p) => p._id)), categoryRepository.list()]);
+    const [variants, categories, made] = await Promise.all([variantRepository.forProducts(products.map((p) => p._id)), categoryRepository.list(), partsOf(products)]);
     return products.map((p) => {
         const own = visibleVariants(p, variants).map((v) => ({
             ...v, price: v.price ?? p.default_price, own_price: v.price, low: p.track_stock && v.is_active && v.stock <= v.low_stock_threshold,
         }));
+        const parts = made.get(String(p._id)) ?? [];
         return {
             ...p,
+            parts,
+            /** Only for products made from parts: how many the parts are enough for. */
+            can_make: parts.length ? canMake(parts) : null,
             is_favourite: p.is_favourite ?? false,
             category_name: categories.find((c) => String(c._id) === String(p.category))?.name ?? '',
             variants: own,
@@ -89,6 +95,11 @@ const withVariants = async (products: IOmsProduct[]) => {
 
 const assertSku = async (sku: string, ignore: { product?: unknown; variant?: unknown } = {}, field = 'sku') => {
     if (await variantRepository.skuTaken(sku, ignore)) throw onField(field, `SKU ${sku.toUpperCase()} is already in use`, 409);
+};
+/** What is made from parts has no stock of its own. */
+const assertMade = async (parts: PartInput[], type: string | undefined, self?: string) => {
+    if (type !== 'physical') throw onField('parts', 'Only physical products can be made from parts');
+    await checkParts(parts, self);
 };
 const assertCategory = async (id: string) => {
     if (!(await categoryRepository.findById(id))) throw onField('category', 'Choose a valid category');
@@ -107,8 +118,12 @@ export const productService = {
     },
 
     async create(actor: Actor, input: ProductInput) {
-        const { variants: given = [], initial_stock = 0, low_stock_threshold, images = [], ...fields } = input;
+        const { variants: given = [], initial_stock = 0, low_stock_threshold, images = [], materials_used = [], ...fields } = input;
         await assertCategory(fields.category!);
+        if (fields.parts?.length) {
+            await assertMade(fields.parts, fields.product_type);
+            fields.track_stock = false;
+        }
         // SKUs somebody typed come first; the ones made here step aside for them.
         const used = new Set([fields.sku, ...given.map((v) => v.sku)].filter(Boolean).map((s) => s!.toUpperCase()));
         const make = async (base: string) => {
@@ -132,8 +147,14 @@ export const productService = {
             const product = await productRepository.create(
                 { ...fields, images, default_price: price(fields.default_price)!, has_variants: variants.length > 0, created_by: actor.id } as any, session
             );
+            let used: Awaited<ReturnType<typeof materialService.useFor>> | null = null;
             try {
                 const rows: (VariantInput & { sku: string })[] = variants.length ? variants : [{ sku: fields.sku!, attributes: [], low_stock_threshold, initial_stock }];
+                if (materials_used.length) {
+                    used = await materialService.useFor(actor, `made:${String(product._id)}`, materials_used, {
+                        product: product._id, product_name: product.name, product_quantity: product.track_stock ? rows.reduce((sum, v) => sum + (v.initial_stock ?? 0), 0) : 0,
+                    }, session);
+                }
                 for (const v of rows) {
                     const variant = await variantRepository.create({
                         product: product._id, sku: v.sku, attributes: v.attributes, name: variantName(v.attributes), price: price(v.price),
@@ -144,12 +165,13 @@ export const productService = {
                 await fileRepository.attach(images, { product: product._id }, session);
             } catch (err) {
                 if (!session) {
+                    await used?.undo();
                     await variantRepository.removeForProduct(product._id);
                     await productRepository.remove(product._id);
                 }
                 throw err;
             }
-            await activityService.log(actor, 'product.created', { type: 'product', id: product._id, label: product.name }, { sku: product.sku }, session);
+            await activityService.log(actor, 'product.created', { type: 'product', id: product._id, label: product.name }, { sku: product.sku, ...(used ? { materials_used: materialsText(used.taken) } : {}) }, session);
             return String(product._id);
         });
         return this.get(id);
@@ -161,6 +183,15 @@ export const productService = {
         const { low_stock_threshold, ...set } = input;
         if (!set.sku) delete set.sku;
         if (set.category) await assertCategory(set.category);
+        const type = set.product_type ?? before.product_type;
+        const parts = set.parts ?? before.parts ?? [];
+        if (parts.length) {
+            if (set.parts || set.product_type) await assertMade(parts.map((p) => ({ material: p.material && String(p.material), variant: p.variant && String(p.variant), quantity: p.quantity })), type, id);
+            set.track_stock = false;
+        }
+        if (before.track_stock && set.track_stock === false) {
+            await assertNoPart((await variantRepository.forProducts([id])).map((v) => v._id), parts.length ? 'parts' : 'track_stock');
+        }
         if (set.sku) await assertSku(set.sku, { product: id });
         if (set.images) await fileService.check(actor, set.images, { product: id });
         if (set.default_price !== undefined) set.default_price = roundMoney(set.default_price, set.currency ?? before.currency);
@@ -168,6 +199,10 @@ export const productService = {
             const after = (await productRepository.update(id, set as any, session))!;
             const main = (await variantRepository.forProducts([id], session)).find((v) => v.is_default);
             const changes = diff(before, after, PRODUCT_FIELDS);
+            if (set.parts) {
+                const text = async (p: IOmsProduct) => partsText((await partsOf([p], session)).get(id) ?? []);
+                Object.assign(changes, diff({ parts: await text(before) }, { parts: await text(after) }, ['parts']));
+            }
             if (main && (set.sku || low_stock_threshold !== undefined)) {
                 await variantRepository.update(main._id, { ...(set.sku ? { sku: set.sku } : {}), ...(low_stock_threshold !== undefined ? { low_stock_threshold } : {}) }, session);
                 if (low_stock_threshold !== undefined && low_stock_threshold !== main.low_stock_threshold) {
@@ -184,6 +219,7 @@ export const productService = {
         const product = await productRepository.findById(id);
         if (!product) throw notFound('Product');
         if (await productRepository.isUsed(id)) throw conflict('This product has orders or stock history, so it cannot be deleted. Deactivate it instead.');
+        await assertNoPart((await variantRepository.forProducts([id])).map((v) => v._id));
         await runAtomic(async (session?: ClientSession) => {
             await variantRepository.removeForProduct(id, session);
             await productRepository.remove(id, session);
@@ -191,7 +227,7 @@ export const productService = {
         });
     },
 
-    async addVariant(actor: Actor, id: string, input: VariantInput) {
+    async addVariant(actor: Actor, id: string, input: VariantInput & { materials_used?: MaterialUse[] }) {
         const product = await productRepository.findById(id);
         if (!product) throw notFound('Product');
         if (input.sku) await assertSku(input.sku);
@@ -199,7 +235,8 @@ export const productService = {
         const existing = await variantRepository.forProducts([id]);
         const main = product.has_variants ? undefined : existing.find((v) => v.is_default);
         if (main) {
-            if (main.stock !== 0) throw conflict('Set the current stock of this product to 0 first, then add variants and enter stock for each one.');
+            await assertNoPart([main._id]);
+            if (product.track_stock && main.stock !== 0) throw conflict('Set the current stock of this product to 0 first, then add variants and enter stock for each one.');
             if (await orderRepository.count({ 'items.variant': main._id, status: { $in: ['order_created', 'customising', 'packing'] } })) {
                 throw conflict('Open orders still use this product without a variant. Finish or edit them first.');
             }
@@ -211,12 +248,23 @@ export const productService = {
                 price: input.price === null || input.price === undefined ? null : roundMoney(input.price, product.currency),
                 low_stock_threshold: input.low_stock_threshold ?? default_low_stock_threshold, is_active: input.is_active ?? true,
             }, session);
+            let used: Awaited<ReturnType<typeof materialService.useFor>> | null = null;
+            if (input.materials_used?.length) {
+                try {
+                    used = await materialService.useFor(actor, `made:${String(variant._id)}`, input.materials_used, {
+                        product: product._id, product_name: `${product.name}, ${variant.name}`, product_quantity: product.track_stock ? input.initial_stock ?? 0 : 0,
+                    }, session);
+                } catch (err) {
+                    if (!session) await variantRepository.remove(variant._id);
+                    throw err;
+                }
+            }
             if (main) {
                 await productRepository.update(id, { has_variants: true }, session);
                 await variantRepository.update(main._id, { is_active: false }, session);
             }
             if (product.track_stock) await inventoryService.openingStock(actor, itemOf(product, variant), input.initial_stock ?? 0, session);
-            await activityService.log(actor, 'product.variant_added', { type: 'product', id, label: product.name }, { sku: variant.sku, name: variant.name }, session);
+            await activityService.log(actor, 'product.variant_added', { type: 'product', id, label: product.name }, { sku: variant.sku, name: variant.name, ...(used ? { materials_used: materialsText(used.taken) } : {}) }, session);
         });
         return this.get(id);
     },
@@ -244,6 +292,7 @@ export const productService = {
         if (!variant) throw notFound('Variant');
         if (product.variants.length === 1) throw conflict('A product with variants needs at least one. Deactivate the product instead.');
         if (await variantRepository.isUsed(variantId)) throw conflict('This variant has orders or stock history. Deactivate it instead.');
+        await assertNoPart([variantId]);
         await variantRepository.remove(variantId);
         await activityService.log(actor, 'product.variant_deleted', { type: 'product', id, label: product.name }, { sku: variant.sku });
         return this.get(id);

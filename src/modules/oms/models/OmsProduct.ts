@@ -2,6 +2,9 @@ import mongoose, { Schema, Types } from 'mongoose';
 import { CURRENCY_CODES, PRODUCT_TYPES } from '../constants/order.constants.js';
 import { timestamps } from './shared.js';
 
+/** One part of a product that is made while packing: a raw material, or a variant of another product. */
+export interface IProductPart { material: Types.ObjectId | null; variant: Types.ObjectId | null; /** Pieces for one product. */ quantity: number }
+
 export interface IOmsProduct {
     _id: Types.ObjectId;
     name: string;
@@ -17,6 +20,8 @@ export interface IOmsProduct {
     is_favourite: boolean;
     has_variants: boolean;
     track_stock: boolean;
+    /** Not empty = made while packing. The parts are deducted then, and the product has no stock of its own (`track_stock` is false). */
+    parts: IProductPart[];
     created_by: Types.ObjectId;
     created_at: Date;
     updated_at: Date;
@@ -36,6 +41,13 @@ const productSchema = new Schema<IOmsProduct>(
         is_favourite: { type: Boolean, default: false },
         has_variants: { type: Boolean, default: false },
         track_stock: { type: Boolean, default: true },
+        parts: {
+            type: [new Schema<IProductPart>({
+                material: { type: Schema.Types.ObjectId, ref: 'OmsMaterial', default: null }, variant: { type: Schema.Types.ObjectId, ref: 'OmsVariant', default: null },
+                quantity: { type: Number, required: true, min: 1 },
+            }, { _id: false })],
+            default: [],
+        },
         created_by: { type: Schema.Types.ObjectId, ref: 'OmsUser', required: true },
     },
     { timestamps }
