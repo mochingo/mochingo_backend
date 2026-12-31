@@ -40,7 +40,7 @@ import {
 export const listCatalog = async (userId?: string) => {
     await ensureTemplatesSeeded();
     const [rows, subs] = await Promise.all([
-        CardTemplate.find().sort({ sort_order: 1 }),
+        CardTemplate.find({ key: { $in: CARD_TEMPLATES.map((d) => d.key) } }).sort({ sort_order: 1 }),
         userId ? CardTemplateSubscription.find({ user_id: userId }) : Promise.resolve([]),
     ]);
     const subByKey = new Map(subs.map((s) => [s.template_key, subscriptionDto(s)]));

@@ -34,7 +34,7 @@ describe('template registry is consistent', () => {
         for (const t of CARD_TEMPLATES) {
             for (const key of t.themeKeys) assert.ok(t.defaultTheme[key], `${t.key} has no default ${key}`);
             if (t.capabilities.includes('custom_links')) assert.ok(t.showcase, `${t.key} has links but no showcase section`);
-            assert.ok(t.imageSlots.length === 0 || t.capabilities.some((c) => ['cover_photo', 'portrait', 'logo', 'tile_photos'].includes(c)), `${t.key} has photo slots without a photo capability`);
+            assert.ok(t.imageSlots.length === 0 || t.capabilities.some((c) => ['portrait', 'tile_photos'].includes(c)), `${t.key} has photo slots without a photo capability`);
         }
     });
 
@@ -46,7 +46,7 @@ describe('template registry is consistent', () => {
         assert.equal(olive.option_fields[0].key, 'initials');
         assert.equal(olive.link_images, true);
         assert.equal(res.data.link_rules.max_links, MAX_CUSTOM_LINKS);
-        assert.deepEqual(res.data.link_rules.showcase_published_templates, ['breeze', 'olive', 'nocturne', 'atlas', 'pulse', 'muse', 'paper'], 'every released template with a showcase has live showcase pages');
+        assert.deepEqual(res.data.link_rules.showcase_published_templates, ['olive', 'muse', 'paper'], 'every released template with a showcase has live showcase pages');
     });
 });
 
@@ -63,7 +63,7 @@ describe('the editor only accepts what the template supports', () => {
     });
 
     it('a template accepts its own options, photos and links and keeps them separate from other templates', async () => {
-        const owner = await setup('dq_ed_olive0001', 'olive', 'pulse');
+        const owner = await setup('dq_ed_olive0001', 'olive', 'muse');
         const t = 'dq_ed_olive0001';
         const saved = await put(t, owner.token, {
             template_key: 'olive',
@@ -79,22 +79,22 @@ describe('the editor only accepts what the template supports', () => {
         assert.equal(olive.links[1].url, 'https://example.com/book', 'a bare address gets https://');
         assert.ok(olive.links.every((l: any) => /^[a-zA-Z0-9_-]{4,40}$/.test(l.id)));
 
-        // Pulse has its own settings; Olive's stay where they were.
-        const pulse = await put(t, owner.token, { template_key: 'pulse', options: { waveform: 'dense' }, images: { portrait: img(t, 'p.jpg') } });
-        assert.equal(pulse.status, 200);
-        assert.equal(pulse.data.template_settings.pulse.options.waveform, 'dense');
-        assert.equal(pulse.data.template_settings.olive.options.initials, 'ar');
-        assert.equal(pulse.data.template_settings.olive.images.portrait, img(t));
+        // Muse has its own settings; Olive's stay where they were.
+        const muse = await put(t, owner.token, { template_key: 'muse', options: { border_pattern: 'dots' }, images: { portrait: img(t, 'p.jpg') } });
+        assert.equal(muse.status, 200);
+        assert.equal(muse.data.template_settings.muse.options.border_pattern, 'dots');
+        assert.equal(muse.data.template_settings.olive.options.initials, 'ar');
+        assert.equal(muse.data.template_settings.olive.images.portrait, img(t));
 
         // An option or photo that belongs to another template is refused.
-        assert.equal((await put(t, owner.token, { template_key: 'pulse', options: { initials: 'AR' } })).status, 400);
-        assert.equal((await put(t, owner.token, { template_key: 'pulse', images: { cover: img(t) } })).status, 400);
-        // Pulse cannot have photos on its links (only Olive can).
-        assert.equal((await put(t, owner.token, { template_key: 'pulse', links: [link({ image: img(t) })] })).status, 400);
+        assert.equal((await put(t, owner.token, { template_key: 'muse', options: { initials: 'AR' } })).status, 400);
+        assert.equal((await put(t, owner.token, { template_key: 'muse', images: { cover: img(t) } })).status, 400);
+        // Muse cannot have photos on its links (only Olive can).
+        assert.equal((await put(t, owner.token, { template_key: 'muse', links: [link({ image: img(t) })] })).status, 400);
     });
 
     it('photo buttons can have their own text style, checked on the server', async () => {
-        const owner = await setup('dq_ed_style0001', 'olive', 'pulse');
+        const owner = await setup('dq_ed_style0001', 'olive', 'muse');
         const t = 'dq_ed_style0001';
         const style = { font: 'vibes', weight: 'bold', color: '#ffffff', h: 'center', v: 'bottom', size: 'large' };
         const ok = await put(t, owner.token, { template_key: 'olive', links: [link({ text_style: style })] });
@@ -107,13 +107,13 @@ describe('the editor only accepts what the template supports', () => {
             assert.equal((await put(t, owner.token, { template_key: 'olive', links: [link({ text_style: bad })] })).status, 400, JSON.stringify(bad));
         }
         // Only templates with photo buttons have it.
-        assert.equal((await put(t, owner.token, { template_key: 'pulse', links: [link({ text_style: { size: 'large' } })] })).status, 400);
+        assert.equal((await put(t, owner.token, { template_key: 'muse', links: [link({ text_style: { size: 'large' } })] })).status, 400);
     });
 
     it('validates option values: choices, lengths, statistics and addresses', async () => {
-        const owner = await setup('dq_ed_valid0001', 'pulse', 'muse', 'atlas', 'olive', 'paper');
+        const owner = await setup('dq_ed_valid0001', 'muse', 'olive', 'paper');
         const t = 'dq_ed_valid0001';
-        assert.equal((await put(t, owner.token, { template_key: 'pulse', options: { waveform: 'loud' } })).status, 400);
+        assert.equal((await put(t, owner.token, { template_key: 'muse', options: { border_pattern: 'loud' } })).status, 400);
         assert.equal((await put(t, owner.token, { template_key: 'olive', options: { initials: 'ABCD' } })).status, 400);
         assert.equal((await put(t, owner.token, { template_key: 'paper', options: { stickers: ['daisy', 'bomb'] } })).status, 400);
         assert.equal((await put(t, owner.token, { template_key: 'paper', options: { stickers: ['daisy', 'tape'] } })).status, 200);
@@ -125,8 +125,8 @@ describe('the editor only accepts what the template supports', () => {
         assert.equal((await put(t, owner.token, { template_key: 'muse', options: { stats: [{ value: '', label: 'Followers' }] } })).status, 400);
         assert.equal((await put(t, owner.token, { template_key: 'muse', options: { stats: [{ value: 'a'.repeat(13), label: 'x' }] } })).status, 400);
 
-        assert.equal((await put(t, owner.token, { template_key: 'atlas', options: { featured_url: 'javascript:alert(1)' } })).status, 400);
-        assert.equal((await put(t, owner.token, { template_key: 'atlas', options: { featured_url: 'https://example.com/work' } })).status, 200);
+        assert.equal((await put(t, owner.token, { template_key: 'paper', options: { cta_url: 'javascript:alert(1)' } })).status, 400);
+        assert.equal((await put(t, owner.token, { template_key: 'paper', options: { cta_url: 'https://example.com/work' } })).status, 200);
 
         // An empty value resets an option.
         const reset = await put(t, owner.token, { template_key: 'olive', options: { initials: null } });
@@ -134,9 +134,9 @@ describe('the editor only accepts what the template supports', () => {
     });
 
     it('links: safe addresses only, icons from the list, limits, and order is kept', async () => {
-        const owner = await setup('dq_ed_links0001', 'breeze');
+        const owner = await setup('dq_ed_links0001', 'olive');
         const t = 'dq_ed_links0001';
-        const send = (links: unknown[]) => put(t, owner.token, { template_key: 'breeze', links });
+        const send = (links: unknown[]) => put(t, owner.token, { template_key: 'olive', links });
         for (const bad of ['javascript:alert(1)', 'data:text/html;base64,AAAA', 'ftp://example.com', 'https://1111', 'https://intranet', 'https://', '']) {
             assert.equal((await send([link({ url: bad })])).status, 400, `should refuse ${bad}`);
         }
@@ -147,16 +147,16 @@ describe('the editor only accepts what the template supports', () => {
         for (const icon of LINK_ICONS) assert.equal((await send([link({ icon })])).status, 200, icon);
 
         const ordered = await send([link({ label: 'Second', url: 'tel:+919876543210', icon: 'phone' }), link({ label: 'First', url: 'mailto:hello@example.com', icon: 'mail', visible: false })]);
-        assert.deepEqual(ordered.data.template_settings.breeze.links.map((l: any) => l.label), ['Second', 'First']);
-        assert.equal(ordered.data.template_settings.breeze.links[1].visible, false);
+        assert.deepEqual(ordered.data.template_settings.olive.links.map((l: any) => l.label), ['Second', 'First']);
+        assert.equal(ordered.data.template_settings.olive.links[1].visible, false);
     });
 
     it('showcase links are saved for the owner but are never published (no broken links)', async () => {
-        const owner = await setup('dq_ed_showcase1', 'breeze');
+        const owner = await setup('dq_ed_showcase1', 'olive');
         const t = 'dq_ed_showcase1';
-        const saved = await put(t, owner.token, { template_key: 'breeze', links: [link({ label: 'Menu', kind: 'showcase', url: '' }), link({ label: 'WhatsApp', icon: 'whatsapp', url: 'https://wa.me/919876543210' })] });
+        const saved = await put(t, owner.token, { template_key: 'olive', links: [link({ label: 'Menu', kind: 'showcase', url: '' }), link({ label: 'WhatsApp', icon: 'whatsapp', url: 'https://wa.me/919876543210' })] });
         assert.equal(saved.status, 200);
-        assert.equal(saved.data.template_settings.breeze.links[0].kind, 'showcase');
+        assert.equal(saved.data.template_settings.olive.links[0].kind, 'showcase');
         // Classic cannot have a showcase link.
         assert.equal((await put(t, owner.token, { template_key: 'classic', links: [link({ kind: 'showcase', url: '' })] })).status, 400);
     });
@@ -164,12 +164,12 @@ describe('the editor only accepts what the template supports', () => {
 
 describe('colours stay readable and photos stay on the card they belong to', () => {
     it('refuses text and background colours that are too close, counting the template defaults', async () => {
-        const owner = await setup('dq_ed_contrast1', 'nocturne');
+        const owner = await setup('dq_ed_contrast1', 'paper');
         const t = 'dq_ed_contrast1';
-        assert.equal((await put(t, owner.token, { template_key: 'nocturne', theme: { text: '#101828' } })).status, 400, 'dark text on the default dark background');
-        assert.equal((await put(t, owner.token, { template_key: 'nocturne', theme: { background: '#F3E7D3' } })).status, 400, 'default light text on a light background');
-        assert.equal((await put(t, owner.token, { template_key: 'nocturne', theme: { background: '#FFFFFF', text: '#111111' } })).status, 200);
-        assert.equal((await put(t, owner.token, { template_key: 'nocturne', theme: { accent: 'blue' } })).status, 400);
+        assert.equal((await put(t, owner.token, { template_key: 'paper', theme: { text: '#F2E9D6' } })).status, 400, 'light text on the default light background');
+        assert.equal((await put(t, owner.token, { template_key: 'paper', theme: { background: '#2A2A2A' } })).status, 400, 'default dark text on a dark background');
+        assert.equal((await put(t, owner.token, { template_key: 'paper', theme: { background: '#101828', text: '#FFFFFF' } })).status, 200);
+        assert.equal((await put(t, owner.token, { template_key: 'paper', theme: { accent: 'blue' } })).status, 400);
     });
 
     it('refuses photos that were not uploaded for this card', async () => {
@@ -205,7 +205,7 @@ describe('ownership and subscriptions are enforced for every editor call', () =>
         const owner = await setup('dq_ed_access0001', 'olive');
         const t = 'dq_ed_access0001';
         // Locked (never bought).
-        assert.equal((await put(t, owner.token, { template_key: 'pulse', options: { waveform: 'calm' } })).status, 403);
+        assert.equal((await put(t, owner.token, { template_key: 'muse', options: { border_pattern: 'stripes' } })).status, 403);
         // Expired.
         const expired = await createUser();
         await createCard(expired.id, 'dq_ed_access0002');
@@ -229,7 +229,7 @@ describe('ownership and subscriptions are enforced for every editor call', () =>
         const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 0x4a, 0x46]);
         assert.equal((await send('portrait', 'olive', new TextEncoder().encode('<script>alert(1)</script>'))).status, 400);
         assert.equal((await send('cover', 'olive', jpeg)).status, 400, 'Olive has no cover photo');
-        assert.equal((await send('portrait', 'pulse', jpeg)).status, 403, 'Pulse is not unlocked');
+        assert.equal((await send('portrait', 'muse', jpeg)).status, 403, 'Muse is not unlocked');
         assert.equal((await send('portrait', 'nope', jpeg)).status, 400);
     });
 });
@@ -249,16 +249,16 @@ describe('what visitors receive', () => {
     });
 
     it('a published template sends its visible links; a showcase link only when the page has something to show', async () => {
-        const owner = await setup('dq_ed_public0002', 'breeze');
+        const owner = await setup('dq_ed_public0002', 'olive');
         const t = 'dq_ed_public0002';
         await put(t, owner.token, {
-            template_key: 'breeze',
+            template_key: 'olive',
             links: [link({ label: 'Shown' }), link({ label: 'Hidden', visible: false }), link({ label: 'Menu page', kind: 'showcase', url: '' })],
         });
         let res = await call(`/api/card/public/${t}`);
-        assert.equal(res.data.template_key, 'breeze');
+        assert.equal(res.data.template_key, 'olive');
         assert.deepEqual(res.data.design.links.map((l: any) => l.label), ['Shown'], 'an empty menu is not linked');
-        await call(`/api/card/${t}/showcase`, { method: 'POST', bearer: owner.token, body: { template_key: 'breeze', title: 'Coconut latte' } });
+        await call(`/api/card/${t}/showcase`, { method: 'POST', bearer: owner.token, body: { template_key: 'olive', title: 'Coconut latte' } });
         res = await call(`/api/card/public/${t}`);
         assert.deepEqual(res.data.design.links.map((l: any) => l.label), ['Shown', 'Menu page']);
         assert.equal(res.data.design.links[1].url, `/card/${t}/showcase?link=${res.data.design.links[1].id}`, 'the page link names its button, so the page shows only that button\'s items');
@@ -308,18 +308,18 @@ describe('a customer can never change how long their card is valid', () => {
 
 describe('saving several templates at once (the editor\'s Save changes)', () => {
     it('saves every template the customer touched and the selection in one request', async (t0) => {
-        t0.after(holdBack('olive', 'pulse'));
-        const owner = await setup('dq_ed_multi00001', 'olive', 'pulse');
+        t0.after(holdBack('olive', 'muse'));
+        const owner = await setup('dq_ed_multi00001', 'olive', 'muse');
         const t = 'dq_ed_multi00001';
         const res = await put(t, owner.token, {
-            template_key: 'pulse',
-            configs: { olive: { options: { initials: 'ab' } }, pulse: { options: { waveform: 'calm' }, theme: { accent: '#FFD27A' } }, classic: { theme: { accent: '#111111' } } },
+            template_key: 'muse',
+            configs: { olive: { options: { initials: 'ab' } }, muse: { options: { border_pattern: 'stripes' }, theme: { accent: '#1D2B6B' } }, classic: { theme: { accent: '#111111' } } },
         });
         assert.equal(res.status, 200, JSON.stringify(res.body));
-        assert.equal(res.data.draft_template_key, 'pulse');
+        assert.equal(res.data.draft_template_key, 'muse');
         assert.equal(res.data.template_key, 'classic');
         assert.equal(res.data.template_settings.olive.options.initials, 'ab');
-        assert.equal(res.data.template_settings.pulse.options.waveform, 'calm');
+        assert.equal(res.data.template_settings.muse.options.border_pattern, 'stripes');
         assert.equal(res.data.template_settings.classic.theme.accent, '#111111');
     });
 
@@ -328,7 +328,7 @@ describe('saving several templates at once (the editor\'s Save changes)', () => 
         const t = 'dq_ed_multi00002';
         const bad = await put(t, owner.token, { template_key: 'olive', configs: { olive: { options: { initials: 'AR' } }, classic: { theme: { accent: 'nope' } } } });
         assert.equal(bad.status, 400);
-        const locked = await put(t, owner.token, { configs: { olive: { options: { initials: 'AR' } }, atlas: { options: { featured_title: 'x' } } } });
+        const locked = await put(t, owner.token, { configs: { olive: { options: { initials: 'AR' } }, muse: { options: { border_pattern: 'dots' } } } });
         assert.equal(locked.status, 403);
         const after = await call(`/api/card/${t}/design`, { bearer: owner.token });
         assert.equal(after.data.template_settings.olive, undefined, 'nothing was saved');
@@ -351,12 +351,12 @@ describe('profile photo removal', () => {
 
 describe('saving only settings keeps the template choice', () => {
     it('does not clear a saved draft template when only colours or links are saved', async (t0) => {
-        t0.after(holdBack('pulse'));
-        const owner = await setup('dq_ed_keepdraft', 'pulse');
-        assert.equal((await put('dq_ed_keepdraft', owner.token, { template_key: 'pulse' })).data.draft_template_key, 'pulse');
-        const res = await put('dq_ed_keepdraft', owner.token, { configs: { pulse: { theme: { accent: '#9FFAC8' } } } });
+        t0.after(holdBack('muse'));
+        const owner = await setup('dq_ed_keepdraft', 'muse');
+        assert.equal((await put('dq_ed_keepdraft', owner.token, { template_key: 'muse' })).data.draft_template_key, 'muse');
+        const res = await put('dq_ed_keepdraft', owner.token, { configs: { muse: { theme: { accent: '#1D2B6B' } } } });
         assert.equal(res.status, 200);
-        assert.equal(res.data.draft_template_key, 'pulse');
+        assert.equal(res.data.draft_template_key, 'muse');
         assert.equal(res.data.template_key, 'classic');
     });
 });

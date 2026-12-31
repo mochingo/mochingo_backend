@@ -11,14 +11,14 @@ before(startTestServer);
 after(stopTestServer);
 
 const img = (token: string, n = 1) => `https://res.cloudinary.com/demo/image/upload/v1/mochingo/cards/${token}/pic${n}.jpg`;
-const add = (token: string, bearer: string, body: Record<string, unknown> = {}, template = 'breeze') =>
+const add = (token: string, bearer: string, body: Record<string, unknown> = {}, template = 'olive') =>
     call(`/api/card/${token}/showcase`, { method: 'POST', bearer, body: { template_key: template, title: 'Coconut latte', ...body } });
-const publish = (token: string, bearer: string, key = 'breeze') => call(`/api/card/${token}/design`, { method: 'PUT', bearer, body: { template_key: key, confirm_publish: true } });
+const publish = (token: string, bearer: string, key = 'olive') => call(`/api/card/${token}/design`, { method: 'PUT', bearer, body: { template_key: key, confirm_publish: true } });
 
-/** An owner whose card is published on Breeze with an active subscription. */
+/** An owner whose card is published on Olive with an active subscription. */
 const live = async (token: string) => {
     const owner = await createUser();
-    await giveSubscription(owner.id, 'breeze', -1, 300);
+    await giveSubscription(owner.id, 'olive', -1, 300);
     await createCard(owner.id, token, { mobile_number: '9876543210', name: 'Rahul Menon', location: 'Kochi, Kerala' });
     assert.equal((await publish(token, owner.token)).status, 200);
     return owner;
@@ -32,14 +32,14 @@ describe('showcase management (owner)', () => {
         assert.equal(a.status, 201);
         const b = await add(t, owner.token, { title: 'Avocado toast' });
         const c = await add(t, owner.token, { title: 'Basque cheesecake' });
-        const list = await call(`/api/card/${t}/showcase?template_key=breeze`, { bearer: owner.token });
+        const list = await call(`/api/card/${t}/showcase?template_key=olive`, { bearer: owner.token });
         assert.deepEqual(list.data.items.map((i: any) => i.title), ['Coconut latte', 'Avocado toast', 'Basque cheesecake']);
         assert.equal(list.data.limits.max_items, CARD_LIMITS.showcaseItemsPerCardTemplate);
 
         const edited = await call(`/api/card/${t}/showcase/${c.data.id}`, { method: 'PUT', bearer: owner.token, body: { featured: true, price: '₹240' } });
         assert.equal(edited.status, 200);
         assert.equal(edited.data.title, 'Basque cheesecake', 'a partial edit keeps the other fields');
-        const afterFeature = await call(`/api/card/${t}/showcase?template_key=breeze`, { bearer: owner.token });
+        const afterFeature = await call(`/api/card/${t}/showcase?template_key=olive`, { bearer: owner.token });
         assert.equal(afterFeature.data.items[0].title, 'Basque cheesecake', 'featured items come first');
 
         await call(`/api/card/${t}/showcase/${b.data.id}`, { method: 'PUT', bearer: owner.token, body: { visible: false } });
@@ -56,7 +56,7 @@ describe('showcase management (owner)', () => {
         const t = 'dq_sc_order0001';
         const ids: string[] = [];
         for (const title of ['One', 'Two', 'Three']) ids.push((await add(t, owner.token, { title })).data.id);
-        const put = (list: string[]) => call(`/api/card/${t}/showcase/order`, { method: 'PUT', bearer: owner.token, body: { template_key: 'breeze', ids: list } });
+        const put = (list: string[]) => call(`/api/card/${t}/showcase/order`, { method: 'PUT', bearer: owner.token, body: { template_key: 'olive', ids: list } });
         const ok = await put([ids[2], ids[0], ids[1]]);
         assert.deepEqual(ok.data.items.map((i: any) => i.title), ['Three', 'One', 'Two']);
         assert.equal((await put([ids[0], ids[1]])).status, 400, 'a missing item is refused');
@@ -98,11 +98,11 @@ describe('showcase management (owner)', () => {
         const t = 'dq_sc_private001';
         const created = await add(t, owner.token);
         const stranger = await createUser();
-        assert.equal((await call(`/api/card/${t}/showcase?template_key=breeze`, { bearer: stranger.token })).status, 404);
+        assert.equal((await call(`/api/card/${t}/showcase?template_key=olive`, { bearer: stranger.token })).status, 404);
         assert.equal((await add(t, stranger.token)).status, 404);
         assert.equal((await call(`/api/card/${t}/showcase/${created.data.id}`, { method: 'PUT', bearer: stranger.token, body: { title: 'Hacked' } })).status, 404);
         assert.equal((await call(`/api/card/${t}/showcase/${created.data.id}`, { method: 'DELETE', bearer: stranger.token })).status, 404);
-        assert.equal((await call(`/api/card/${t}/showcase?template_key=breeze`)).status, 401);
+        assert.equal((await call(`/api/card/${t}/showcase?template_key=olive`)).status, 401);
         assert.equal((await add(t, owner.token, {}, 'classic')).status, 400, 'Classic has no showcase');
         assert.equal((await add(t, owner.token, {}, 'nope')).status, 400);
         assert.equal((await CardShowcaseItem.findById(created.data.id))!.title, 'Coconut latte');
@@ -116,20 +116,20 @@ describe('showcase management (owner)', () => {
         assert.equal((await add(t, owner.token, { title: 'New' })).status, 403);
         assert.equal((await call(`/api/card/${t}/showcase/${created.data.id}`, { method: 'PUT', bearer: owner.token, body: { title: 'Edited' } })).status, 403);
         assert.equal((await call(`/api/card/${t}/showcase/${created.data.id}`, { method: 'DELETE', bearer: owner.token })).status, 403);
-        assert.equal((await call(`/api/card/${t}/showcase?template_key=breeze`, { bearer: owner.token })).data.items.length, 1, 'nothing is lost');
+        assert.equal((await call(`/api/card/${t}/showcase?template_key=olive`, { bearer: owner.token })).data.items.length, 1, 'nothing is lost');
     });
 
     it('keeps showcase data separately for each card and template', async () => {
         const owner = await live('dq_sc_card000001');
-        await giveSubscription(owner.id, 'olive', -1, 300);
+        await giveSubscription(owner.id, 'muse', -1, 300);
         await createCard(owner.id, 'dq_sc_card000002');
-        await add('dq_sc_card000001', owner.token, { title: 'Breeze item' });
-        await add('dq_sc_card000001', owner.token, { title: 'Olive item' }, 'olive');
+        await add('dq_sc_card000001', owner.token, { title: 'Olive item' });
+        await add('dq_sc_card000001', owner.token, { title: 'Muse item' }, 'muse');
         await add('dq_sc_card000002', owner.token, { title: 'Second card item' });
         const titles = async (token: string, key: string) => (await call(`/api/card/${token}/showcase?template_key=${key}`, { bearer: owner.token })).data.items.map((i: any) => i.title);
-        assert.deepEqual(await titles('dq_sc_card000001', 'breeze'), ['Breeze item']);
         assert.deepEqual(await titles('dq_sc_card000001', 'olive'), ['Olive item']);
-        assert.deepEqual(await titles('dq_sc_card000002', 'breeze'), ['Second card item']);
+        assert.deepEqual(await titles('dq_sc_card000001', 'muse'), ['Muse item']);
+        assert.deepEqual(await titles('dq_sc_card000002', 'olive'), ['Second card item']);
     });
 });
 
@@ -156,9 +156,9 @@ describe('public showcase pages', () => {
         assert.equal(list.status, 200);
         assert.equal(list.cacheControl, 'no-store, max-age=0');
         assert.equal(list.data.card.name, 'Rahul Menon');
-        assert.equal(list.data.showcase.title, 'Menu');
+        assert.equal(list.data.showcase.title, 'Projects');
         const detail = await call(`/api/card/public/${t}/showcase/${item.data.id}`);
-        assert.equal(detail.data.item.cta.label, 'Ask on WhatsApp');
+        assert.equal(detail.data.item.cta.label, 'Book a consultation');
         assert.match(detail.data.item.cta.url, /^https:\/\/wa\.me\/919876543210\?text=/);
         assert.deepEqual(detail.data.position, { index: 1, total: 1 });
         assert.equal(JSON.stringify(detail.data).includes('owner_id'), false, 'no private fields are sent');
@@ -205,7 +205,7 @@ describe('public showcase pages', () => {
         assert.equal((await open()).status, 404);
         await CardProfile.updateOne({ qr_token: t }, { $set: { expires_at: new Date(Date.now() + 100 * DAY) } });
 
-        // Another template published: items of Breeze are not shown under it
+        // Another template published: items of Olive are not shown under it
         await call(`/api/card/${t}/design`, { method: 'PUT', bearer: owner.token, body: { template_key: 'classic', confirm_publish: true } });
         assert.equal((await open()).status, 404);
         assert.equal((await openItem()).status, 404);
@@ -234,17 +234,17 @@ describe('public showcase pages', () => {
 describe('publishing needs the customer\'s confirmation', () => {
     it('a saved draft or any template change is only published with confirm_publish', async () => {
         const owner = await createUser();
-        await giveSubscription(owner.id, 'breeze', -1, 300);
+        await giveSubscription(owner.id, 'olive', -1, 300);
         await createCard(owner.id, 'dq_sc_confirm0001');
-        const without = await call('/api/card/dq_sc_confirm0001/design', { method: 'PUT', bearer: owner.token, body: { template_key: 'breeze' } });
+        const without = await call('/api/card/dq_sc_confirm0001/design', { method: 'PUT', bearer: owner.token, body: { template_key: 'olive' } });
         assert.equal(without.status, 409);
         assert.equal((await CardProfile.findOne({ qr_token: 'dq_sc_confirm0001' }))!.template_key, 'classic');
         // Settings alone never change what is published.
-        const settingsOnly = await call('/api/card/dq_sc_confirm0001/design', { method: 'PUT', bearer: owner.token, body: { configs: { breeze: { theme: { accent: '#0B3D9E' } } } } });
+        const settingsOnly = await call('/api/card/dq_sc_confirm0001/design', { method: 'PUT', bearer: owner.token, body: { configs: { olive: { theme: { accent: '#0B3D9E' } } } } });
         assert.equal(settingsOnly.status, 200);
         assert.equal(settingsOnly.data.template_key, 'classic');
         const confirmed = await publish('dq_sc_confirm0001', owner.token);
-        assert.equal(confirmed.data.template_key, 'breeze');
+        assert.equal(confirmed.data.template_key, 'olive');
     });
 
     it('Classic still shows its original look for cards with no saved colour', async () => {
@@ -257,7 +257,7 @@ describe('publishing needs the customer\'s confirmation', () => {
 });
 
 describe('every premium template runs on the same showcase engine', () => {
-    for (const key of ['olive', 'nocturne', 'atlas', 'pulse', 'muse', 'paper']) {
+    for (const key of ['olive', 'muse', 'paper']) {
         it(`${key}: customer manages items, publishes with confirmation, and visitors see only what is visible, until access ends`, async () => {
             const owner = await createUser();
             const t = `dq_p5_${key}0001`;
@@ -294,22 +294,22 @@ describe('every premium template runs on the same showcase engine', () => {
         });
     }
 
-    it('Nocturne accepts three collection photos and Muse keeps customer-chosen numbers', async () => {
+    it('Paper accepts three artwork photos and Muse keeps customer-chosen numbers', async () => {
         const owner = await createUser();
         const t = 'dq_p5_slots00001';
-        await giveSubscription(owner.id, 'nocturne', -1, 300);
+        await giveSubscription(owner.id, 'paper', -1, 300);
         await giveSubscription(owner.id, 'muse', -1, 300);
         await createCard(owner.id, t, { name: 'Slots Person' });
         const photo = (n: number) => `https://res.cloudinary.com/demo/image/upload/v1/mochingo/cards/${t}/c${n}.jpg`;
         const saved = await call(`/api/card/${t}/design`, {
             method: 'PUT', bearer: owner.token,
-            body: { configs: { nocturne: { images: { collection_1: photo(1), collection_2: photo(2), collection_3: photo(3) } }, muse: { options: { stats: [{ value: '48K', label: 'Followers' }, { value: '5 yrs', label: 'Experience' }] } } } },
+            body: { configs: { paper: { images: { artwork_1: photo(1), artwork_2: photo(2), artwork_3: photo(3) } }, muse: { options: { stats: [{ value: '48K', label: 'Followers' }, { value: '5 yrs', label: 'Experience' }] } } } },
         });
         assert.equal(saved.status, 200, JSON.stringify(saved.body));
         const read = await call(`/api/card/${t}/design`, { bearer: owner.token });
-        assert.equal(read.data.template_settings.nocturne.images.collection_3, photo(3));
+        assert.equal(read.data.template_settings.paper.images.artwork_3, photo(3));
         assert.equal(read.data.template_settings.muse.options.stats[0].value, '48K');
-        const foreign = await call(`/api/card/${t}/design`, { method: 'PUT', bearer: owner.token, body: { configs: { nocturne: { images: { collection_1: 'https://evil.example.com/x.jpg' } } } } });
+        const foreign = await call(`/api/card/${t}/design`, { method: 'PUT', bearer: owner.token, body: { configs: { paper: { images: { artwork_1: 'https://evil.example.com/x.jpg' } } } } });
         assert.equal(foreign.status, 400, 'only the card\'s own photos are accepted');
     });
 });

@@ -46,8 +46,8 @@ describe('who may call what', () => {
         const sales = await createAdmin('sales_staff');
         const customer = await createUser();
         const attempts = [
-            call('/api/admin/card-templates/breeze', { method: 'PATCH', cookie: sales.cookie, body: { price: 1 } }),
-            call('/api/admin/card-templates/subscriptions/grant', { method: 'POST', cookie: sales.cookie, body: { user_id: customer.id, template_key: 'breeze', duration_days: 30 } }),
+            call('/api/admin/card-templates/olive', { method: 'PATCH', cookie: sales.cookie, body: { price: 1 } }),
+            call('/api/admin/card-templates/subscriptions/grant', { method: 'POST', cookie: sales.cookie, body: { user_id: customer.id, template_key: 'olive', duration_days: 30 } }),
             call('/api/admin/card-templates/subscriptions', { cookie: sales.cookie }),
             call('/api/admin/card-templates/orders', { cookie: sales.cookie }),
             call('/api/admin/card-templates/audit', { cookie: sales.cookie }),
@@ -67,7 +67,7 @@ describe('who may call what', () => {
         for (const path of ['/api/card/subscriptions', '/api/card/orders', '/api/card/abc/design']) {
             assert.equal((await call(path)).status, 401, path);
         }
-        assert.equal((await call('/api/card/templates/breeze/orders', { method: 'POST' })).status, 401);
+        assert.equal((await call('/api/card/templates/olive/orders', { method: 'POST' })).status, 401);
     });
 
     it('a customer cannot view or change the design of someone else\'s card', async () => {
@@ -81,14 +81,14 @@ describe('who may call what', () => {
 });
 
 describe('template catalogue and pricing', () => {
-    it('lists Classic as free and seven premium templates', async () => {
+    it('lists Classic as free and three premium templates', async () => {
         const res = await call('/api/card/templates');
         assert.equal(res.status, 200);
         const templates = res.data.templates;
-        assert.equal(templates.length, 8);
+        assert.equal(templates.length, 4);
         assert.equal(templates.filter((t: any) => t.tier === 'free').length, 1);
         assert.equal(templates.find((t: any) => t.key === 'classic').tier, 'free');
-        assert.equal(templates.filter((t: any) => t.tier === 'premium').length, 7);
+        assert.equal(templates.filter((t: any) => t.tier === 'premium').length, 3);
         assert.equal(res.data.limits.showcaseItemsPerCardTemplate, 20);
         assert.equal(res.data.limits.imagesPerShowcaseItem, 5);
         assert.equal(res.data.dummy_payments, true);
@@ -96,12 +96,12 @@ describe('template catalogue and pricing', () => {
 
     it('an admin can set a yearly price, and the change is audited', async () => {
         const admin = await createAdmin('admin');
-        const res = await call('/api/admin/card-templates/atlas', { method: 'PATCH', cookie: admin.cookie, body: { price: 1499.5 } });
+        const res = await call('/api/admin/card-templates/paper', { method: 'PATCH', cookie: admin.cookie, body: { price: 1499.5 } });
         assert.equal(res.status, 200);
         assert.equal(res.data.price, 1499.5);
         const catalogue = await call('/api/card/templates');
-        assert.equal(catalogue.data.templates.find((t: any) => t.key === 'atlas').price, 1499.5);
-        const audit = await call('/api/admin/card-templates/audit?template_key=atlas', { cookie: admin.cookie });
+        assert.equal(catalogue.data.templates.find((t: any) => t.key === 'paper').price, 1499.5);
+        const audit = await call('/api/admin/card-templates/audit?template_key=paper', { cookie: admin.cookie });
         const entry = audit.data.events.find((e: any) => e.action === 'price_change');
         assert.ok(entry);
         assert.deepEqual([entry.before.price, entry.after.price], [999, 1499.5]);
@@ -111,7 +111,7 @@ describe('template catalogue and pricing', () => {
     it('rejects bad prices and any change to Classic', async () => {
         const admin = await createAdmin('admin');
         for (const price of [-5, 'abc', 2_000_000]) {
-            assert.equal((await call('/api/admin/card-templates/breeze', { method: 'PATCH', cookie: admin.cookie, body: { price } })).status, 400, String(price));
+            assert.equal((await call('/api/admin/card-templates/olive', { method: 'PATCH', cookie: admin.cookie, body: { price } })).status, 400, String(price));
         }
         assert.equal((await call('/api/admin/card-templates/classic', { method: 'PATCH', cookie: admin.cookie, body: { price: 10 } })).status, 400);
         assert.equal((await call('/api/admin/card-templates/classic', { method: 'PATCH', cookie: admin.cookie, body: { is_enabled: false } })).status, 400);
@@ -186,7 +186,7 @@ describe('Classic colour and per-template settings', () => {
     it('a premium template needs an active subscription to switch to', async () => {
         const owner = await createUser();
         await createCard(owner.id, 'dq_premium0001');
-        const res = await call('/api/card/dq_premium0001/design', { method: 'PUT', bearer: owner.token, body: { template_key: 'breeze' } });
+        const res = await call('/api/card/dq_premium0001/design', { method: 'PUT', bearer: owner.token, body: { template_key: 'olive' } });
         assert.equal(res.status, 403);
         assert.equal(res.body.data.code, 'subscription_required');
         assert.equal((await CardProfile.findOne({ qr_token: 'dq_premium0001' }))!.template_key, 'classic');
@@ -194,30 +194,30 @@ describe('Classic colour and per-template settings', () => {
 
     it('keeps each template\'s own colours when switching back and forth (renderer released)', async () => {
         const owner = await createUser();
-        await giveSubscription(owner.id, 'breeze', -1, 300);
+        await giveSubscription(owner.id, 'olive', -1, 300);
         await createCard(owner.id, 'dq_switch00001');
         const put = (body: any) => call('/api/card/dq_switch00001/design', { method: 'PUT', bearer: owner.token, body: body.template_key ? { confirm_publish: true, ...body } : body });
 
         await put({ theme: { accent: '#111111' } });
-        await put({ template_key: 'breeze', theme: { accent: '#0000FF', background: '#EEEEEE' } });
+        await put({ template_key: 'olive', theme: { accent: '#0000FF', background: '#EEEEEE' } });
         const back = await put({ template_key: 'classic' });
         assert.equal(back.data.template_key, 'classic');
         assert.equal(back.data.template_settings.classic.theme.accent, '#111111');
-        assert.equal(back.data.template_settings.breeze.theme.accent, '#0000FF');
-        const again = await put({ template_key: 'breeze' });
-        assert.equal(again.data.template_settings.breeze.theme.background, '#EEEEEE');
+        assert.equal(back.data.template_settings.olive.theme.accent, '#0000FF');
+        const again = await put({ template_key: 'olive' });
+        assert.equal(again.data.template_settings.olive.theme.background, '#EEEEEE');
     });
 });
 
 describe('expiry and revocation', () => {
     let unrelease: () => void;
-    before(() => { unrelease = release('breeze', 'pulse', 'muse'); });
+    before(() => { unrelease = release('olive', 'muse', 'paper'); });
     after(() => unrelease());
 
     const setup = async (token: string, startsOffset = -30, expiresOffset = 30) => {
         const owner = await createUser();
-        await giveSubscription(owner.id, 'breeze', startsOffset, expiresOffset);
-        await createCard(owner.id, token, { template_key: 'breeze', template_settings: { breeze: { theme: { accent: '#0A3FA6' } } } });
+        await giveSubscription(owner.id, 'olive', startsOffset, expiresOffset);
+        await createCard(owner.id, token, { template_key: 'olive', template_settings: { olive: { theme: { accent: '#0A3FA6' } } } });
         await DynamicQR.create({ token, label: 'x', status: 'assigned', owner_id: owner.id });
         return owner;
     };
@@ -226,7 +226,7 @@ describe('expiry and revocation', () => {
         await setup('dq_active00001');
         const res = await call('/api/card/public/dq_active00001');
         assert.equal(res.data.available, true);
-        assert.equal(res.data.template_key, 'breeze');
+        assert.equal(res.data.template_key, 'olive');
         assert.equal(res.data.design.theme.accent, '#0A3FA6');
         assert.equal(res.data.profile.template_settings, undefined, 'other templates\' settings are not sent to the public');
     });
@@ -249,7 +249,7 @@ describe('expiry and revocation', () => {
         const owner = await setup('dq_nofallback1');
         await CardTemplateSubscription.updateOne({ user_id: owner.id }, { $set: { expires_at: new Date(Date.now() - 1000) } });
         assert.equal((await call('/api/card/public/dq_nofallback1')).data.available, false);
-        assert.equal((await CardProfile.findOne({ qr_token: 'dq_nofallback1' }))!.template_key, 'breeze');
+        assert.equal((await CardProfile.findOne({ qr_token: 'dq_nofallback1' }))!.template_key, 'olive');
     });
 
     it('blocks editing and publishing while expired, but keeps all saved content', async () => {
@@ -265,7 +265,7 @@ describe('expiry and revocation', () => {
 
         const card = await CardProfile.findOne({ qr_token: 'dq_noedit00001' });
         assert.equal(card!.name, 'Rahul Menon');
-        assert.equal(card!.template_settings!.breeze.theme!.accent, '#0A3FA6');
+        assert.equal(card!.template_settings!.olive.theme!.accent, '#0A3FA6');
     });
 
     it('the owner can deliberately switch an expired premium card to Classic', async () => {
@@ -281,13 +281,13 @@ describe('expiry and revocation', () => {
         await CardTemplateSubscription.updateOne({ user_id: owner.id }, { $set: { expires_at: new Date(Date.now() - 1000), starts_at: new Date(Date.now() - 400 * DAY) } });
         assert.equal((await call('/api/card/public/dq_renew000001')).data.available, false);
 
-        const paid = await buyViaApi(owner.token, 'breeze');
+        const paid = await buyViaApi(owner.token, 'olive');
         assert.equal(paid.status, 200);
         assert.equal(paid.data.status, 'paid');
 
         const res = await call('/api/card/public/dq_renew000001');
         assert.equal(res.data.available, true);
-        assert.equal(res.data.template_key, 'breeze');
+        assert.equal(res.data.template_key, 'olive');
         assert.equal(res.data.design.theme.accent, '#0A3FA6');
         assert.equal(res.data.profile.name, 'Rahul Menon');
     });
@@ -320,7 +320,7 @@ describe('expiry and revocation', () => {
         assert.equal(gone.data.available, false);
         assert.equal(gone.data.unavailable_reason, 'access_revoked');
         assert.equal((await call('/api/card/dq_revoked0001/design', { method: 'PUT', bearer: owner.token, body: { theme: { accent: '#FF0000' } } })).body.data.code, 'access_revoked');
-        assert.equal((await call('/api/card/templates/breeze/orders', { method: 'POST', bearer: owner.token })).status, 409, 'cannot pay around a revocation');
+        assert.equal((await call('/api/card/templates/olive/orders', { method: 'POST', bearer: owner.token })).status, 409, 'cannot pay around a revocation');
 
         assert.equal((await call(`/api/admin/card-templates/subscriptions/${sub!._id}/revoke`, { method: 'POST', cookie: admin.cookie, body: {} })).status, 409);
 
@@ -458,7 +458,7 @@ describe('admin manual control and audit trail', () => {
         const customer = await createUser();
         const res = await call('/api/admin/card-templates/subscriptions/grant', {
             method: 'POST', cookie: admin.cookie,
-            body: { user_id: customer.id, template_key: 'nocturne', duration_days: 45, reason: 'Launch partner' },
+            body: { user_id: customer.id, template_key: 'muse', duration_days: 45, reason: 'Launch partner' },
         });
         assert.equal(res.status, 201);
         assert.equal(res.data.status, 'active');
@@ -471,14 +471,14 @@ describe('admin manual control and audit trail', () => {
         const admin = await createAdmin('admin');
         const a = await createUser();
         const exact = new Date(Date.now() + 120 * DAY).toISOString();
-        const one = await call('/api/admin/card-templates/subscriptions/grant', { method: 'POST', cookie: admin.cookie, body: { user_id: a.id, template_key: 'pulse', expires_at: exact } });
+        const one = await call('/api/admin/card-templates/subscriptions/grant', { method: 'POST', cookie: admin.cookie, body: { user_id: a.id, template_key: 'muse', expires_at: exact } });
         assert.equal(one.data.expires_at, exact);
 
         const b = await createUser();
         const future = new Date(Date.now() + 10 * DAY).toISOString();
-        const two = await call('/api/admin/card-templates/subscriptions/grant', { method: 'POST', cookie: admin.cookie, body: { user_id: b.id, template_key: 'pulse', starts_at: future, duration_days: 365 } });
+        const two = await call('/api/admin/card-templates/subscriptions/grant', { method: 'POST', cookie: admin.cookie, body: { user_id: b.id, template_key: 'muse', starts_at: future, duration_days: 365 } });
         assert.equal(two.data.status, 'scheduled');
-        await createCard(b.id, 'dq_sched000001', { template_key: 'pulse' });
+        await createCard(b.id, 'dq_sched000001', { template_key: 'muse' });
         assert.equal((await call('/api/card/public/dq_sched000001')).data.available, false);
     });
 
@@ -538,7 +538,7 @@ describe('admin manual control and audit trail', () => {
     it('records who did each manual action, when, and why', async () => {
         const admin = await createAdmin('admin');
         const customer = await createUser();
-        const grant = await call('/api/admin/card-templates/subscriptions/grant', { method: 'POST', cookie: admin.cookie, body: { user_id: customer.id, template_key: 'atlas', duration_days: 30, reason: 'Trial' } });
+        const grant = await call('/api/admin/card-templates/subscriptions/grant', { method: 'POST', cookie: admin.cookie, body: { user_id: customer.id, template_key: 'paper', duration_days: 30, reason: 'Trial' } });
         const id = grant.data.id;
         await call(`/api/admin/card-templates/subscriptions/${id}/extend`, { method: 'POST', cookie: admin.cookie, body: { days: 5, reason: 'Extra' } });
         await call(`/api/admin/card-templates/subscriptions/${id}/revoke`, { method: 'POST', cookie: admin.cookie, body: { reason: 'Abuse' } });
@@ -572,17 +572,17 @@ describe('admin manual control and audit trail', () => {
         const admin = await createAdmin('admin');
         const customer = await createUser();
         const grant = (body: Record<string, unknown>) => call('/api/admin/card-templates/subscriptions/grant', { method: 'POST', cookie: admin.cookie, body });
-        assert.equal((await grant({ user_id: customer.id, template_key: 'breeze' })).status, 400, 'needs a duration or expiry');
-        assert.equal((await grant({ user_id: customer.id, template_key: 'breeze', duration_days: 30, expires_at: new Date().toISOString() })).status, 400, 'not both');
-        assert.equal((await grant({ user_id: customer.id, template_key: 'breeze', duration_days: 0 })).status, 400);
-        assert.equal((await grant({ user_id: customer.id, template_key: 'breeze', duration_days: 99999 })).status, 400);
-        assert.equal((await grant({ user_id: customer.id, template_key: 'breeze', expires_at: 'not a date' })).status, 400);
-        assert.equal((await grant({ user_id: customer.id, template_key: 'breeze', expires_at: new Date(Date.now() - DAY).toISOString(), starts_at: new Date().toISOString() })).status, 400);
+        assert.equal((await grant({ user_id: customer.id, template_key: 'olive' })).status, 400, 'needs a duration or expiry');
+        assert.equal((await grant({ user_id: customer.id, template_key: 'olive', duration_days: 30, expires_at: new Date().toISOString() })).status, 400, 'not both');
+        assert.equal((await grant({ user_id: customer.id, template_key: 'olive', duration_days: 0 })).status, 400);
+        assert.equal((await grant({ user_id: customer.id, template_key: 'olive', duration_days: 99999 })).status, 400);
+        assert.equal((await grant({ user_id: customer.id, template_key: 'olive', expires_at: 'not a date' })).status, 400);
+        assert.equal((await grant({ user_id: customer.id, template_key: 'olive', expires_at: new Date(Date.now() - DAY).toISOString(), starts_at: new Date().toISOString() })).status, 400);
         assert.equal((await grant({ user_id: customer.id, template_key: 'classic', duration_days: 30 })).status, 400);
         assert.equal((await grant({ user_id: customer.id, template_key: 'nope', duration_days: 30 })).status, 404);
-        assert.equal((await grant({ user_id: '64b000000000000000000000', template_key: 'breeze', duration_days: 30 })).status, 404);
-        assert.equal((await grant({ user_id: 'not-an-id', template_key: 'breeze', duration_days: 30 })).status, 404);
-        assert.equal((await grant({ user_id: customer.id, template_key: 'breeze', duration_days: 30, kind: 'manual_payment' })).status, 400, 'a manual payment needs an amount');
+        assert.equal((await grant({ user_id: '64b000000000000000000000', template_key: 'olive', duration_days: 30 })).status, 404);
+        assert.equal((await grant({ user_id: 'not-an-id', template_key: 'olive', duration_days: 30 })).status, 404);
+        assert.equal((await grant({ user_id: customer.id, template_key: 'olive', duration_days: 30, kind: 'manual_payment' })).status, 400, 'a manual payment needs an amount');
         assert.equal(await CardTemplateSubscription.countDocuments({ user_id: customer.id }), 0);
     });
 });
@@ -590,7 +590,7 @@ describe('admin manual control and audit trail', () => {
 describe('dummy payment gateway endpoints', () => {
     it('are refused in production: no dummy checkout, no simulated payment', async () => {
         const customer = await createUser();
-        const { orderId, signature } = await startOrder(customer.token, 'breeze');
+        const { orderId, signature } = await startOrder(customer.token, 'olive');
 
         const saved = process.env.NODE_ENV;
         process.env.NODE_ENV = 'production';
@@ -602,7 +602,7 @@ describe('dummy payment gateway endpoints', () => {
             const catalogue = await call('/api/card/templates');
             assert.equal(catalogue.data.dummy_payments, false);
             assert.equal(catalogue.data.online_payments_available, false);
-            assert.equal(catalogue.data.templates.find((t: any) => t.key === 'breeze').purchasable, false);
+            assert.equal(catalogue.data.templates.find((t: any) => t.key === 'olive').purchasable, false);
         } finally {
             process.env.NODE_ENV = saved;
         }
@@ -611,15 +611,15 @@ describe('dummy payment gateway endpoints', () => {
 
     it('simulate success, failure and cancellation over HTTP', async () => {
         const customer = await createUser();
-        const first = await startOrder(customer.token, 'breeze');
+        const first = await startOrder(customer.token, 'olive');
         const failed = await call(`/api/card/orders/${first.orderId}/dummy-pay`, { method: 'POST', bearer: customer.token, body: { outcome: 'failed', signature: first.signature } });
         assert.equal(failed.data.status, 'pending');
         const cancelled = await call(`/api/card/orders/${first.orderId}/cancel`, { method: 'POST', bearer: customer.token });
         assert.equal(cancelled.data.status, 'cancelled');
 
         // Starting again replaces any earlier unpaid order for the same template.
-        const second = await startOrder(customer.token, 'breeze');
-        const third = await startOrder(customer.token, 'breeze');
+        const second = await startOrder(customer.token, 'olive');
+        const third = await startOrder(customer.token, 'olive');
         assert.equal((await call('/api/card/orders', { bearer: customer.token })).data.filter((o: any) => o.status === 'pending').length, 1);
         void second;
         const ok = await call(`/api/card/orders/${third.orderId}/dummy-pay`, { method: 'POST', bearer: customer.token, body: { outcome: 'success', signature: third.signature } });
@@ -707,7 +707,7 @@ describe('choosing an unlocked template for a card (renderer not released yet)',
         const owner = await createUser();
         await giveSubscription(owner.id, 'olive', -1, 300);
         await createCard(owner.id, 'dq_olive000003');
-        for (const key of ['breeze', 'nocturne', 'atlas', 'pulse', 'muse', 'paper']) {
+        for (const key of ['muse', 'paper']) {
             const res = await call('/api/card/dq_olive000003/design', { method: 'PUT', bearer: owner.token, body: { template_key: key } });
             assert.equal(res.status, 403, key);
         }
@@ -729,10 +729,10 @@ describe('choosing an unlocked template for a card (renderer not released yet)',
 
 describe('unreleased templates are never published', () => {
     it('a card whose template has no released design is unavailable, even with a valid subscription', async (t0) => {
-        t0.after(holdBack('nocturne'));
+        t0.after(holdBack('muse'));
         const owner = await createUser();
-        await giveSubscription(owner.id, 'nocturne', -1, 300);
-        await createCard(owner.id, 'dq_unrel000001', { template_key: 'nocturne', name: 'Secret Name' });
+        await giveSubscription(owner.id, 'muse', -1, 300);
+        await createCard(owner.id, 'dq_unrel000001', { template_key: 'muse', name: 'Secret Name' });
         const res = await call('/api/card/public/dq_unrel000001');
         assert.equal(res.data.available, false);
         assert.equal(res.data.unavailable_reason, 'template_unavailable');

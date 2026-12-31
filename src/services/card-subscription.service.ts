@@ -33,7 +33,7 @@ export class CardAccessError extends HttpError {
 
 /** Makes sure every template in the registry has a database row. Never overwrites an admin's price or switch. */
 export const ensureTemplatesSeeded = async (): Promise<void> => {
-    if ((await CardTemplate.countDocuments()) >= CARD_TEMPLATES.length) return;
+    if ((await CardTemplate.countDocuments({ key: { $in: CARD_TEMPLATES.map((t) => t.key) } })) >= CARD_TEMPLATES.length) return;
     await CardTemplate.bulkWrite(
         CARD_TEMPLATES.map((t) => ({
             updateOne: {

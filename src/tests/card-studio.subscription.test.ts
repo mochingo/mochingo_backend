@@ -19,7 +19,7 @@ after(stopTestServer);
 
 const near = (a: Date, b: Date, toleranceMs = 5_000) => Math.abs(a.getTime() - b.getTime()) <= toleranceMs;
 
-const buy = async (userId: string, key = 'breeze') => {
+const buy = async (userId: string, key = 'olive') => {
     const { order, checkout } = await createOnlineOrder(userId, key);
     return { orderId: order.id, signature: (checkout as any).signature as string, order };
 };
@@ -88,7 +88,7 @@ describe('dummy payments are development/test only', () => {
 
 describe('purchase and renewal', () => {
     it('a successful dummy payment activates a one-year subscription and records history', async () => {
-        await setPrice('breeze', 999);
+        await setPrice('olive', 999);
         const { id } = await createUser();
         const { orderId, signature, order } = await buy(id);
         assert.equal(order.kind, 'purchase');
@@ -97,7 +97,7 @@ describe('purchase and renewal', () => {
         const paid = await payWithProvider(id, orderId, { outcome: 'success', signature });
         assert.equal(paid.status, 'paid');
 
-        const sub = await CardTemplateSubscription.findOne({ user_id: id, template_key: 'breeze' });
+        const sub = await CardTemplateSubscription.findOne({ user_id: id, template_key: 'olive' });
         assert.ok(sub);
         assert.equal(subscriptionStatus(sub), 'active');
         assert.ok(near(sub.expires_at, new Date(Date.now() + 365 * DAY)));
@@ -121,22 +121,22 @@ describe('purchase and renewal', () => {
     });
 
     it('renewing after expiry starts a new year from today', async () => {
-        await setPrice('atlas', 599);
+        await setPrice('paper', 599);
         const { id } = await createUser();
-        await giveSubscription(id, 'atlas', -400, -35);
-        const { orderId, signature } = await buy(id, 'atlas');
+        await giveSubscription(id, 'paper', -400, -35);
+        const { orderId, signature } = await buy(id, 'paper');
         await payWithProvider(id, orderId, { outcome: 'success', signature });
-        const sub = await CardTemplateSubscription.findOne({ user_id: id, template_key: 'atlas' });
+        const sub = await CardTemplateSubscription.findOne({ user_id: id, template_key: 'paper' });
         assert.equal(subscriptionStatus(sub!), 'active');
         assert.ok(near(sub!.expires_at, new Date(Date.now() + 365 * DAY)));
         assert.ok(near(sub!.starts_at, new Date()), 'a fresh term starts now');
     });
 
     it('price changes after an order is created do not change that order', async () => {
-        await setPrice('pulse', 500);
+        await setPrice('muse', 500);
         const { id } = await createUser();
-        const { orderId, signature } = await buy(id, 'pulse');
-        await setPrice('pulse', 900);
+        const { orderId, signature } = await buy(id, 'muse');
+        await setPrice('muse', 900);
         const paid = await payWithProvider(id, orderId, { outcome: 'success', signature });
         assert.equal(paid.amount, 500);
     });
@@ -169,11 +169,11 @@ describe('failed, cancelled and invalid payments never grant access', () => {
     });
 
     it('rejects a missing, wrong or another order\'s signature', async () => {
-        await setPrice('nocturne', 700);
+        await setPrice('muse', 700);
         const a = await createUser();
         const b = await createUser();
-        const orderA = await buy(a.id, 'nocturne');
-        const orderB = await buy(b.id, 'nocturne');
+        const orderA = await buy(a.id, 'muse');
+        const orderB = await buy(b.id, 'muse');
 
         await assert.rejects(() => payWithProvider(a.id, orderA.orderId, { outcome: 'success' }), /could not be verified/);
         await assert.rejects(() => payWithProvider(a.id, orderA.orderId, { outcome: 'success', signature: 'abc' }), /could not be verified/);
@@ -185,13 +185,13 @@ describe('failed, cancelled and invalid payments never grant access', () => {
     it('a customer cannot pay (or see) another customer\'s order', async () => {
         const a = await createUser();
         const b = await createUser();
-        const orderA = await buy(a.id, 'nocturne');
+        const orderA = await buy(a.id, 'muse');
         await assert.rejects(() => payWithProvider(b.id, orderA.orderId, { outcome: 'success', signature: orderA.signature }), /Order not found/);
     });
 
     it('refuses a payment event whose amount does not match the order', async () => {
         const { id } = await createUser();
-        const { orderId } = await buy(id, 'nocturne');
+        const { orderId } = await buy(id, 'muse');
         await assert.rejects(
             () => processPaymentEvent({ provider: 'dummy', order_id: orderId, outcome: 'paid', provider_ref: 'x1', amount: 1 }),
             /amount paid does not match/
@@ -201,7 +201,7 @@ describe('failed, cancelled and invalid payments never grant access', () => {
 
     it('refuses an order that was left unpaid for too long', async () => {
         const { id } = await createUser();
-        const { orderId, signature } = await buy(id, 'nocturne');
+        const { orderId, signature } = await buy(id, 'muse');
         await CardTemplateOrder.collection.updateOne({ _id: new mongoose.Types.ObjectId(orderId) }, { $set: { created_at: new Date(Date.now() - 60 * 60_000) } });
         await assert.rejects(() => payWithProvider(id, orderId, { outcome: 'success', signature }), /expired/);
         assert.equal(await CardTemplateSubscription.countDocuments({ user_id: id }), 0);
@@ -210,16 +210,16 @@ describe('failed, cancelled and invalid payments never grant access', () => {
 
 describe('duplicate payments never extend a subscription twice', () => {
     it('five identical payment requests at the same moment extend it once', async () => {
-        await setPrice('breeze', 999);
+        await setPrice('olive', 999);
         const { id } = await createUser();
-        const { orderId, signature } = await buy(id, 'breeze');
+        const { orderId, signature } = await buy(id, 'olive');
 
         const results = await Promise.allSettled(
             Array.from({ length: 5 }, () => payWithProvider(id, orderId, { outcome: 'success', signature }))
         );
         assert.ok(results.some((r) => r.status === 'fulfilled'));
 
-        const sub = await CardTemplateSubscription.findOne({ user_id: id, template_key: 'breeze' });
+        const sub = await CardTemplateSubscription.findOne({ user_id: id, template_key: 'olive' });
         assert.ok(near(sub!.expires_at, new Date(Date.now() + 365 * DAY)), 'exactly one year, not two or more');
         assert.equal(await CardTemplatePayment.countDocuments({ order_id: orderId, status: 'paid' }), 1);
         assert.equal(await CardSubscriptionEvent.countDocuments({ order_id: orderId }), 1);
@@ -228,7 +228,7 @@ describe('duplicate payments never extend a subscription twice', () => {
 
     it('replaying a paid order later changes nothing', async () => {
         const { id } = await createUser();
-        const { orderId, signature } = await buy(id, 'breeze');
+        const { orderId, signature } = await buy(id, 'olive');
         await payWithProvider(id, orderId, { outcome: 'success', signature });
         const before = (await CardTemplateSubscription.findOne({ user_id: id }))!.expires_at.getTime();
         const again = await payWithProvider(id, orderId, { outcome: 'success', signature });
@@ -238,7 +238,7 @@ describe('duplicate payments never extend a subscription twice', () => {
 
     it('a late "failed" notice cannot undo a paid order', async () => {
         const { id } = await createUser();
-        const { orderId, signature } = await buy(id, 'breeze');
+        const { orderId, signature } = await buy(id, 'olive');
         await payWithProvider(id, orderId, { outcome: 'success', signature });
         const result = await payWithProvider(id, orderId, { outcome: 'failed', signature });
         assert.equal(result.status, 'paid');
@@ -247,8 +247,8 @@ describe('duplicate payments never extend a subscription twice', () => {
     it('one gateway payment reference cannot be used to pay two different orders', async () => {
         const a = await createUser();
         const b = await createUser();
-        const orderA = await buy(a.id, 'breeze');
-        const orderB = await buy(b.id, 'breeze');
+        const orderA = await buy(a.id, 'olive');
+        const orderB = await buy(b.id, 'olive');
         await processPaymentEvent({ provider: 'dummy', order_id: orderA.orderId, outcome: 'paid', provider_ref: 'shared-ref', amount: 999 });
         await assert.rejects(
             () => processPaymentEvent({ provider: 'dummy', order_id: orderB.orderId, outcome: 'paid', provider_ref: 'shared-ref', amount: 999 }),

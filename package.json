@@ -9,6 +9,9 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "seed:admin": "tsx src/scripts/seed-admin.ts",
+    "seed:oms-admin": "tsx src/scripts/seed-oms-admin.ts",
+    "seed:oms-products": "tsx src/scripts/seed-oms-products.ts",
+    "seed:oms-demo": "tsx src/scripts/seed-oms-demo.ts",
     "migrate:card-studio": "tsx src/scripts/migrate-card-studio.ts",
     "test": "tsx --test --test-concurrency=1 --test-reporter=spec src/tests/*.test.ts"
   },

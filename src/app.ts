@@ -26,6 +26,7 @@ import consumerStoresRoutes from './routes/consumer-stores.routes.js';
 import adminStoresRoutes from './routes/admin-stores.routes.js';
 import { smartQrConsumerRoutes, smartQrPublicRoutes } from './routes/smart-qr.routes.js';
 import adminSmartQrRoutes from './routes/admin-smart-qr.routes.js';
+import { omsRoutes } from './modules/oms/index.js';
 import { errorMiddleware } from './middleware/error.middleware.js';
 
 const app = express();
@@ -83,6 +84,7 @@ app.use('/api/admin/stores', adminStoresRoutes);
 app.use('/api/smart-qr', smartQrPublicRoutes);
 app.use('/api/consumer/smart-qr', smartQrConsumerRoutes);
 app.use('/api/admin/smart-qr', adminSmartQrRoutes);
+app.use('/api/v1/oms', omsRoutes);
 
 // ─── 404 ─────────────────────────────────────────────────────────────────────
 app.use((_req, res) => {

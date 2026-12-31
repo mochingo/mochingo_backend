@@ -10,7 +10,7 @@
  * template-specific options are all declared here.
  */
 
-export const CARD_TEMPLATE_KEYS = ['classic', 'breeze', 'olive', 'nocturne', 'atlas', 'pulse', 'muse', 'paper'] as const;
+export const CARD_TEMPLATE_KEYS = ['classic', 'olive', 'muse', 'paper'] as const;
 export type CardTemplateKey = (typeof CARD_TEMPLATE_KEYS)[number];
 
 export const DEFAULT_TEMPLATE_KEY: CardTemplateKey = 'classic';
@@ -22,12 +22,9 @@ export type ThemeColourKey = (typeof THEME_COLOUR_KEYS)[number];
 /** Options a template can support. The editor shows only the controls a template lists. */
 export type TemplateCapability =
     | 'profile_photo'
-    | 'cover_photo'
     | 'portrait'
     | 'initials'
-    | 'logo'
     | 'tile_photos'
-    | 'waveform'
     | 'border_pattern'
     | 'stickers'
     | 'stats'
@@ -113,26 +110,6 @@ export const CARD_TEMPLATES: CardTemplateDefinition[] = [
         rendererReady: true,
     },
     {
-        key: 'breeze',
-        name: 'Breeze',
-        tier: 'premium',
-        tagline: 'Cover photo and quick links',
-        themeKeys: ['accent', 'background', 'text'],
-        defaultTheme: { accent: '#0B3D9E', background: '#DCEEFB', text: '#0A2A6B' },
-        presets: {
-            accent: ['#0B3D9E', '#1F8F7A', '#1D2B6B', '#F2683C', '#111111'],
-            background: ['#DCEEFB', '#E7F6EC', '#FDEFE3', '#F3F0FA', '#FFFFFF'],
-            text: ['#0A2A6B', '#14342B', '#3B1D0B', '#2B1B54', '#111111'],
-        },
-        palette: ['#E4F1FC', '#9CCBF2', '#093B99'],
-        capabilities: ['cover_photo', 'profile_photo', 'custom_links', 'showcase'],
-        imageSlots: [{ key: 'cover', label: 'Cover photo', aspect: '16:9', help: 'A wide photo behind your profile picture.' }],
-        optionFields: [],
-        showcase: { label: 'Menu', detail_label: 'Category and price', default_cta: 'Ask on WhatsApp' },
-        sortOrder: 1,
-        rendererReady: true,
-    },
-    {
         key: 'olive',
         name: 'Olive',
         tier: 'premium',
@@ -151,94 +128,6 @@ export const CARD_TEMPLATES: CardTemplateDefinition[] = [
         linkImages: true,
         showcase: { label: 'Projects', detail_label: 'Location and type', default_cta: 'Book a consultation' },
         sortOrder: 2,
-        rendererReady: true,
-    },
-    {
-        key: 'nocturne',
-        name: 'Nocturne',
-        tier: 'premium',
-        tagline: 'Monogram and collection',
-        themeKeys: ['accent', 'background', 'text'],
-        defaultTheme: { accent: '#D9B47F', background: '#0F1626', text: '#F3E7D3' },
-        presets: {
-            accent: ['#D9B47F', '#C9A24B', '#E8C9C0', '#B8C4D6', '#FFFFFF'],
-            background: ['#0F1626', '#14110F', '#101A18', '#1B1230', '#000000'],
-            text: ['#F3E7D3', '#FFFFFF', '#E8EEF6', '#F6E9E3', '#D9B47F'],
-        },
-        palette: ['#0F1626', '#D9B47F', '#F3E7D3'],
-        capabilities: ['logo', 'initials', 'tile_photos', 'custom_links', 'showcase'],
-        imageSlots: [
-            { key: 'logo', label: 'Logo', aspect: '1:1', help: 'A square logo. It is shown in a circle above your name.' },
-            { key: 'collection_1', label: 'Collection photo 1', aspect: '3:4' },
-            { key: 'collection_2', label: 'Collection photo 2', aspect: '3:4' },
-            { key: 'collection_3', label: 'Collection photo 3', aspect: '3:4' },
-        ],
-        optionFields: [{ key: 'monogram', label: 'Monogram', type: 'text', max: 3, placeholder: 'VK', help: 'Letters shown when you have no logo.' }],
-        showcase: { label: 'Collection', detail_label: 'Material or service', default_cta: 'Book a fitting' },
-        sortOrder: 3,
-        rendererReady: true,
-    },
-    {
-        key: 'atlas',
-        name: 'Atlas',
-        tier: 'premium',
-        tagline: 'Featured work and photo grid',
-        themeKeys: ['accent', 'background', 'text'],
-        defaultTheme: { accent: '#0F4033', background: '#F5EEE3', text: '#14130F' },
-        presets: {
-            accent: ['#0F4033', '#1D2B6B', '#5B2FD0', '#8A2D12', '#111111'],
-            background: ['#F5EEE3', '#EEF3F1', '#F7EDEA', '#EEF0F7', '#FFFFFF'],
-            text: ['#14130F', '#0F4033', '#1D2B6B', '#3B1D0B', '#000000'],
-        },
-        palette: ['#F2EBE0', '#0F4033', '#F96015'],
-        capabilities: ['portrait', 'tile_photos', 'custom_links', 'showcase'],
-        imageSlots: [
-            { key: 'portrait', label: 'Portrait', aspect: '1:1', help: 'Shown in a soft organic frame.' },
-            { key: 'featured', label: 'Featured tile photo', aspect: '3:4' },
-            { key: 'gallery_1', label: 'Gallery photo 1', aspect: '1:1' },
-            { key: 'gallery_2', label: 'Gallery photo 2', aspect: '1:1' },
-            { key: 'gallery_3', label: 'Gallery photo 3', aspect: '1:1' },
-        ],
-        optionFields: [
-            { key: 'featured_title', label: 'Featured tile title', type: 'text', max: 30, placeholder: 'Featured work' },
-            { key: 'featured_url', label: 'Featured tile link', type: 'text', max: 300, format: 'url', placeholder: 'https://example.com', help: 'Where the featured tile opens. Leave empty for no link.' },
-        ],
-        showcase: { label: 'Photo prints', detail_label: 'Location and format', default_cta: 'Request a print' },
-        sortOrder: 4,
-        rendererReady: true,
-    },
-    {
-        key: 'pulse',
-        name: 'Pulse',
-        tier: 'premium',
-        tagline: 'Bold type and a short link list',
-        themeKeys: ['accent', 'background', 'text'],
-        defaultTheme: { accent: '#9FFAC8', background: '#0B4A3D', text: '#F2FFF8' },
-        presets: {
-            accent: ['#9FFAC8', '#FFD27A', '#FF9CB4', '#9CC9FF', '#FFFFFF'],
-            background: ['#0B4A3D', '#111827', '#2A1245', '#3B1020', '#000000'],
-            text: ['#F2FFF8', '#FFFFFF', '#F5F0FF', '#FFF1F4', '#9FFAC8'],
-        },
-        palette: ['#0B4A3D', '#9FFAC8', '#FBF3E6'],
-        capabilities: ['portrait', 'waveform', 'custom_links', 'showcase'],
-        imageSlots: [{ key: 'portrait', label: 'Portrait', aspect: '3:4', help: 'A photo of you, shown in an oval.' }],
-        optionFields: [
-            {
-                key: 'waveform',
-                label: 'Waveform',
-                type: 'select',
-                choices: [
-                    { value: 'pulse', label: 'Pulse' },
-                    { value: 'dense', label: 'Dense' },
-                    { value: 'calm', label: 'Calm' },
-                    { value: 'off', label: 'Hidden' },
-                ],
-                default: 'pulse',
-                help: 'The sound-wave line under your photo.',
-            },
-        ],
-        showcase: { label: 'Sessions', detail_label: 'Duration and format', default_cta: 'Request a session' },
-        sortOrder: 5,
         rendererReady: true,
     },
     {
